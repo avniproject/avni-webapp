@@ -394,6 +394,7 @@ const PrimarySearchAppBar = () => {
           </StyledUserSection>
         </StyledToolbar>
       </StyledAppBar>
+      <StyledToolbar />
       {renderMobileMenu}
       {renderMenu}
     </StyledRoot>
