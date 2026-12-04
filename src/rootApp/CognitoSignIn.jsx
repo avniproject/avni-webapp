@@ -3,14 +3,15 @@ import {
   signIn,
   resetPassword,
   confirmResetPassword,
-  confirmSignIn
+  confirmSignIn,
 } from "aws-amplify/auth";
 import SignInView from "./views/SignInView";
 import ForgotPasswordView from "./views/ForgotPasswordView";
 import NewPasswordRequiredView from "./views/NewPasswordRequiredView";
 import {
   isDisallowedPassword,
-  DISALLOWED_PASSWORD_BLOCK_LOGIN_MSG
+  DISALLOWED_PASSWORD_BLOCK_LOGIN_MSG,
+  signInErrorMessage,
 } from "./utils";
 import ApplicationContext from "../ApplicationContext";
 
@@ -22,9 +23,9 @@ export default function CognitoSignIn({ onSignedIn }) {
   const [signInResponse, setSignInResponse] = useState(null);
   const [error, setError] = useState(null);
 
-  const handleChange = e => {
+  const handleChange = (e) => {
     const { name, value } = e.target;
-    setFormData(prev => ({ ...prev, [name]: value }));
+    setFormData((prev) => ({ ...prev, [name]: value }));
 
     if (error) {
       setError(null);
@@ -50,7 +51,7 @@ export default function CognitoSignIn({ onSignedIn }) {
       setError(null);
       const response = await signIn({
         username: formData.username,
-        password: formData.password
+        password: formData.password,
       });
 
       // Check if user needs to set a new password
@@ -69,35 +70,13 @@ export default function CognitoSignIn({ onSignedIn }) {
         onSignedIn(userData);
       }
     } catch (err) {
-      // Handle specific AWS Cognito errors with user-friendly messages
-      let errorMessage = "Login failed";
-
-      if (err.name === "NotAuthorizedException") {
-        errorMessage = "Incorrect username or password";
-      } else if (err.name === "UserNotConfirmedException") {
-        errorMessage =
-          "Account not verified. Please check your email for verification instructions";
-      } else if (err.name === "UserNotFoundException") {
-        errorMessage = "Username not found";
-      } else if (err.name === "PasswordResetRequiredException") {
-        errorMessage = "Password reset required. Please reset your password";
-      } else if (err.name === "InvalidParameterException") {
-        errorMessage = "Invalid username or password format";
-      } else if (err.name === "TooManyRequestsException") {
-        errorMessage = "Too many failed attempts. Please try again later";
-      } else if (err.name === "LimitExceededException") {
-        errorMessage = "Too many attempts. Please wait before trying again";
-      } else if (err.message) {
-        errorMessage = err.message;
-      }
-
-      setError(errorMessage);
+      setError(signInErrorMessage(err));
     } finally {
       setLoading(false);
     }
   };
 
-  const handleNewPasswordSet = async newPassword => {
+  const handleNewPasswordSet = async (newPassword) => {
     if (!signInResponse) {
       setError("Session expired. Please sign in again.");
       setCurrentView("SIGN_IN");
@@ -109,7 +88,7 @@ export default function CognitoSignIn({ onSignedIn }) {
       setError(null);
 
       const confirmResponse = await confirmSignIn({
-        challengeResponse: newPassword
+        challengeResponse: newPassword,
       });
 
       if (confirmResponse.isSignedIn) {
@@ -134,7 +113,7 @@ export default function CognitoSignIn({ onSignedIn }) {
     setError(null);
   };
 
-  const handleResetPassword = async username => {
+  const handleResetPassword = async (username) => {
     setLoading(true);
     try {
       const output = await resetPassword({ username });
@@ -171,14 +150,14 @@ export default function CognitoSignIn({ onSignedIn }) {
   const handleConfirmResetPassword = async ({
     username,
     confirmationCode,
-    newPassword
+    newPassword,
   }) => {
     setLoading(true);
     try {
       await confirmResetPassword({
         username,
         confirmationCode,
-        newPassword
+        newPassword,
       });
       // After successful reset, go back to sign in
       setTimeout(() => {
