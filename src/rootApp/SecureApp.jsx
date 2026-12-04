@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSelector, useDispatch } from "react-redux";
 import _ from "lodash";
 import "./SecureApp.css";
@@ -13,6 +13,12 @@ import { setAuthSession } from "./ducks";
 import BaseAuthSession from "./security/BaseAuthSession";
 import ChooseIdpView from "./ChooseIdpView";
 import KeycloakWebClient from "./security/KeycloakWebClient";
+import {
+  markFollowed,
+  navigateTo,
+  redirectTargetAfterSignIn,
+  removeRedirectUrlParam,
+} from "./safeRedirect";
 
 function SecureApp() {
   const dispatch = useDispatch();
@@ -36,15 +42,39 @@ function SecureApp() {
     );
   };
 
-  const redirect_url = new URLSearchParams(window.location.search).get(
-    "redirect_url",
-  );
-  if (!_.isEmpty(redirect_url) && hasSignedIn()) {
-    httpClient.fetchJson("/ping").then(() => {
-      window.open(redirect_url, "_self");
-    });
-    return null;
-  }
+  const signedIn = hasSignedIn();
+  const redirect = useRef(null);
+  if (!signedIn) redirect.current = null;
+  else if (redirect.current === null)
+    redirect.current = { target: redirectTargetAfterSignIn() };
+  const [isRedirectAbandoned, setRedirectAbandoned] = useState(false);
+  const shouldFollowRedirect =
+    signedIn && !isRedirectAbandoned && !_.isEmpty(redirect.current.target);
+
+  useEffect(() => {
+    if (!signedIn) return;
+    if (!shouldFollowRedirect) {
+      removeRedirectUrlParam();
+      return;
+    }
+    let isCancelled = false;
+    const target = redirect.current.target;
+    httpClient
+      .fetchJson("/ping")
+      .then(() => {
+        if (isCancelled) return;
+        markFollowed(target);
+        navigateTo(target);
+      })
+      .catch(() => {
+        if (!isCancelled) setRedirectAbandoned(true);
+      });
+    return () => {
+      isCancelled = true;
+    };
+  }, [signedIn, shouldFollowRedirect]);
+
+  if (shouldFollowRedirect) return null;
 
   if (hasSignedIn()) return <App />;
 

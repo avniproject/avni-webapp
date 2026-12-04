@@ -455,6 +455,8 @@
     "userSyncAttributeNotConfigured": "User sync attribute not configured",
     "syncAttributeForUserNotValidForUpdate": "Sync attribute for user not valid for update",
     "subjectNotFound": "Subject not found",
+    "invalidMediaLink": "The given URL is invalid",
+    "goToHomePage": "Go to home page",
     "encounterNotFound": "Encounter not found",
     "programEncounterNotFound": "Program encounter not found",
     "programEnrolmentNotFound": "Program enrolment not found",
