@@ -69,12 +69,15 @@ const StyledSyncSettingsTypography = styled(Typography)(({ theme }) => ({
 }));
 
 const syncAttributeDataTypes = ["Numeric", "Coded", "Text"];
+export const syncByLocationTurningOnMessage =
+  "Sync by location is off for this subject type. It is required for every subject type except User, so saving will turn it on, and users will be asked to reset their sync. This might take time depending on the data.";
 export const AdvancedSettings = ({
   subjectType,
   dispatch,
   locationTypes,
   formMappings,
   isEdit,
+  syncByLocationTurningOn,
 }) => {
   const [expanded, setExpanded] = useState(false);
   const [syncAttributes, setSyncAttributes] = useState([]);
@@ -337,16 +340,16 @@ export const AdvancedSettings = ({
                 <>
                   <AvniSwitch
                     switchFirst
-                    checked={!!subjectType.shouldSyncByLocation}
-                    onChange={(event) =>
-                      changeSyncAttribute(
-                        "shouldSyncByLocation",
-                        event.target.checked,
-                      )
-                    }
+                    checked
+                    disabled
                     name="Sync by location"
                     toolTipKey={"APP_DESIGNER_SUBJECT_TYPE_SYC_BY_LOCATION"}
                   />
+                  {syncByLocationTurningOn && (
+                    <Typography variant="body2" color="warning.main">
+                      {syncByLocationTurningOnMessage}
+                    </Typography>
+                  )}
                   <AvniSwitch
                     switchFirst
                     checked={!!subjectType.directlyAssignable}

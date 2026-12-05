@@ -20,11 +20,17 @@ function getRole(role, minimumNumberOfMembers, maximumNumberOfMembers) {
 }
 
 class WebSubjectType {
+  static shouldSyncByLocation(type, current) {
+    return type === SubjectTypeType.User ? current : true;
+  }
+
   static updateType(subjectType, type) {
     if (type === SubjectTypeType.User) {
       subjectType.allowEmptyLocation = true;
       subjectType.shouldSyncByLocation = false;
       subjectType.directlyAssignable = false;
+    } else {
+      subjectType.shouldSyncByLocation = true;
     }
     if (!Types.isGroup(type)) {
       return { ...subjectType, type, groupRoles: [] };

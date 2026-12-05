@@ -12,7 +12,10 @@ import { useFormMappings, useLocationType } from "./effects";
 import { findRegistrationForm } from "../domain/formMapping";
 import _, { identity } from "lodash";
 import { SaveComponent } from "../../common/components/SaveComponent";
-import { AdvancedSettings } from "./AdvancedSettings";
+import {
+  AdvancedSettings,
+  syncByLocationTurningOnMessage,
+} from "./AdvancedSettings";
 import { MediaFolder, uploadImage } from "../../common/utils/S3Client";
 import EditSubjectTypeFields from "./EditSubjectTypeFields";
 import { MessageReducer } from "../../formDesigner/components/MessageRule/MessageReducer";
@@ -109,6 +112,10 @@ const SubjectTypeEdit = () => {
       });
   }, [id]);
 
+  const syncByLocationTurningOn =
+    subjectTypeData.shouldSyncByLocation === false &&
+    !!subjectType.shouldSyncByLocation;
+
   const onSubmit = async () => {
     const groupValidationError = validateGroup(subjectType.groupRoles);
     setGroupValidationError(groupValidationError);
@@ -139,6 +146,12 @@ const SubjectTypeEdit = () => {
 
     setNameValidation(false);
     if (!groupValidationError) {
+      if (
+        syncByLocationTurningOn &&
+        !window.confirm(syncByLocationTurningOnMessage)
+      ) {
+        return;
+      }
       const [s3FileKey, error] = await uploadImage(
         subjectType.iconFileS3Key,
         file,
@@ -273,6 +286,7 @@ const SubjectTypeEdit = () => {
         organisationConfig={organisationConfig}
         locationTypes={locationTypes}
         formMappings={formMappings}
+        syncByLocationTurningOn={syncByLocationTurningOn}
       />
       {nameValidation && (
         <FormLabel error style={{ marginTop: "10px", fontSize: "12px" }}>
