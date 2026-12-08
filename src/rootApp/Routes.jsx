@@ -12,6 +12,7 @@ import { ErrorFallback } from "../dataEntryApp/ErrorFallback";
 import "./SecureApp.css";
 import DataEntry from "../dataEntryApp/DataEntry";
 import Homepage from "./views/Homepage";
+import InvalidMediaLink from "./views/InvalidMediaLink";
 import Translations from "../translations";
 import Export from "../reports/export/Export";
 import OrgManagerAppDesigner from "../adminApp/OrgManagerAppDesigner";
@@ -257,6 +258,16 @@ const AppRoutes = () => {
           <RestrictedRoute
             userInfo={userInfo}
             element={<Broadcast user={user} organisation={organisation} />}
+          />
+        }
+      />
+      <Route
+        path="/invalid-media-link"
+        element={
+          <RestrictedRoute
+            requiredPrivileges={[]}
+            userInfo={userInfo}
+            element={<InvalidMediaLink />}
           />
         }
       />

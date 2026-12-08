@@ -87,6 +87,9 @@ commands:
       - run: |
           pwd
           cd ~/avni-infra/configure
+          # Staging, prerelease and prod servers download this build from CircleCI, checked by sha256, instead of
+          # having it pushed over Session Manager (avni-infra configure/scripts/ci-pull-env.sh). Other servers get the push.
+          case "<< parameters.env >>" in staging|prerelease|prod) eval "$(./scripts/ci-pull-env.sh avni-webapp app_build avni-webapp.tgz ~/artifacts/avni-webapp.tgz WEBAPP_ZIP)";; esac
           VAULT_PASSWORD_FILE=~/.vault-pass.txt web_zip_path=~/artifacts make deploy-avni-webapp-<< parameters.env >>
 
       - run: rm ~/.vault-pass.txt

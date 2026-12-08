@@ -104,6 +104,7 @@ export function subjectTypeReducer(subjectType, action) {
       return {
         ...subjectType,
         ...action.payload,
+        shouldSyncByLocation: WebSubjectType.shouldSyncByLocation(action.payload.type, action.payload.shouldSyncByLocation),
         attendanceEnabled: action.payload.attendanceEnabled ?? false,
         attendanceTypes: action.payload.attendanceTypes || [],
         memberSubjectType: Types.isHousehold(action.payload.type)
