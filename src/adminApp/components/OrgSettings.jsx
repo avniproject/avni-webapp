@@ -70,6 +70,8 @@ export const OrgSettings = ({ hasEditPrivilege, dataDeletedIndicator }) => {
     showSummaryButton: "showSummaryButton",
     useKeycloakAsIDP: "useKeycloakAsIDP",
     enableMessaging: "enableMessaging",
+    enableAbha: "enableAbha",
+    enableAbdmRecordSharing: "enableAbdmRecordSharing",
     useMinioForStorage: "useMinioForStorage",
     skipRuleExecution: "skipRuleExecution",
     maxAddressDisplayInlineCount: "maxAddressDisplayInlineCount",
@@ -136,6 +138,17 @@ export const OrgSettings = ({ hasEditPrivilege, dataDeletedIndicator }) => {
           "Enable Messaging",
           "ENABLE_MESSAGING_BUTTON",
         )}
+        {renderSimpleSetting(
+          organisationConfigSettingKeys.enableAbha,
+          "Enable ABHA",
+          "ENABLE_ABHA",
+        )}
+        {orgSettings[organisationConfigSettingKeys.enableAbha] &&
+          renderSimpleSetting(
+            organisationConfigSettingKeys.enableAbdmRecordSharing,
+            "Share health records through ABDM",
+            "ENABLE_ABDM_RECORD_SHARING",
+          )}
         {renderSimpleSetting(
           organisationConfigSettingKeys.useKeycloakAsIDP,
           "Use Keycloak as IDP",
