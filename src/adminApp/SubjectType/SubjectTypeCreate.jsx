@@ -20,6 +20,10 @@ import {
 import MessageRules from "../../formDesigner/components/MessageRule/MessageRules";
 import { useSelector } from "react-redux";
 import { showSaveError } from "../service/showSaveError";
+import {
+  halfFilledNameFormatError,
+  normaliseNameFormats,
+} from "./nameFormatValidation";
 import { SaveComponent } from "../../common/components/SaveComponent";
 import {
   isAttendanceConfigIncompleteError,
@@ -89,6 +93,15 @@ const SubjectTypeCreate = () => {
       return;
     }
 
+    const subjectTypeToSave = normaliseNameFormats(subjectType);
+    const nameFormatError = halfFilledNameFormatError(subjectTypeToSave);
+    if (nameFormatError) {
+      setNameValidation(false);
+      setError(nameFormatError);
+      return;
+    }
+    setError("");
+
     setNameValidation(false);
 
     if (!groupValidationError) {
@@ -104,7 +117,7 @@ const SubjectTypeCreate = () => {
       let subjectTypeSavePromise = () =>
         http
           .post("/web/subjectType", {
-            ...subjectType,
+            ...subjectTypeToSave,
             registrationFormUuid: _.get(
               subjectType,
               "registrationForm.formUUID",

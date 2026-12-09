@@ -26,6 +26,10 @@ import {
 } from "../service/MessageService";
 import MessageRules from "../../formDesigner/components/MessageRule/MessageRules";
 import { showSaveError } from "../service/showSaveError";
+import {
+  halfFilledNameFormatError,
+  normaliseNameFormats,
+} from "./nameFormatValidation";
 import { SubjectTypeType } from "./Types";
 import {
   isAttendanceConfigIncompleteError,
@@ -125,6 +129,15 @@ const SubjectTypeEdit = () => {
       return;
     }
 
+    const subjectTypeToSave = normaliseNameFormats(subjectType);
+    const nameFormatError = halfFilledNameFormatError(subjectTypeToSave);
+    if (nameFormatError) {
+      setNameValidation(false);
+      setError(nameFormatError);
+      return;
+    }
+    setError("");
+
     const isGroup = subjectType.type === SubjectTypeType.Group;
     if (isGroup && subjectType.attendanceEnabled) {
       const incompleteTypes = _.filter(
@@ -164,7 +177,7 @@ const SubjectTypeEdit = () => {
       let subjectTypeSavePromise = () =>
         http
           .put("/web/subjectType/" + id, {
-            ...subjectType,
+            ...subjectTypeToSave,
             name: subjectType.name,
             id: id,
             organisationId: subjectTypeData.organisationId,
