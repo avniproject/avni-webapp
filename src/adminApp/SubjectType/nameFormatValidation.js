@@ -15,12 +15,30 @@ const normaliseFormat = (format) => {
   return { ...format, regex, descriptionKey };
 };
 
+const isPerson = (subjectType) => subjectType.type === "Person";
+
+const isHalfFilled = (format) => !_.isNil(format) && _.isNil(format.regex) !== _.isNil(format.descriptionKey);
+
+// Matches what the screen shows (AdvancedSettings) and what the mobile app
+// checks (Individual.validate in avni-models): middle name only for a Person
+// with Allow Middle Name on, last name only for a Person.
+const isShown = (subjectType, property) => {
+  if (property === "validFirstNameFormat") return true;
+  if (!isPerson(subjectType)) return false;
+  return property !== "validMiddleNameFormat" || !!subjectType.allowMiddleName;
+};
+
+// A half-filled format on a hidden field is never used by the mobile app and
+// only fails its sync, and the admin cannot see it to fix it, so it is cleared.
+const normaliseNameFormat = (subjectType, property) => {
+  const format = normaliseFormat(subjectType[property]);
+  return isHalfFilled(format) && !isShown(subjectType, property) ? null : format;
+};
+
 export const normaliseNameFormats = (subjectType) => ({
   ...subjectType,
-  ..._.fromPairs(NAME_FORMATS.map((property) => [property, normaliseFormat(subjectType[property])])),
+  ..._.fromPairs(NAME_FORMATS.map((property) => [property, normaliseNameFormat(subjectType, property)])),
 });
-
-const isPerson = (subjectType) => subjectType.type === "Person";
 
 const fieldLabel = (subjectType, property) => {
   switch (property) {
@@ -33,25 +51,14 @@ const fieldLabel = (subjectType, property) => {
   }
 };
 
-const hiddenFieldHint = (subjectType, property) => {
-  if (property === "validFirstNameFormat") return null;
-  if (!isPerson(subjectType)) return `${fieldLabel(subjectType, property)} fields show only when the type is Person.`;
-  if (property === "validMiddleNameFormat" && !subjectType.allowMiddleName)
-    return "Middle name fields show only when Allow Middle Name is on.";
-  return null;
-};
-
-const isHalfFilled = (format) => !_.isNil(format) && _.isNil(format.regex) !== _.isNil(format.descriptionKey);
-
-// Expects a subject type already passed through normaliseNameFormats.
+// Expects a subject type already passed through normaliseNameFormats, so only
+// fields the screen shows can still be half filled.
 export const halfFilledNameFormatError = (subjectType) => {
   const halfFilled = NAME_FORMATS.filter((property) => isHalfFilled(subjectType[property]));
   if (halfFilled.length === 0) return "";
   const fields = halfFilled.map((property) => fieldLabel(subjectType, property)).join(", ");
-  const hints = _.compact(halfFilled.map((property) => hiddenFieldHint(subjectType, property)));
-  return _.compact([
+  return [
     `Name validation under Advanced settings has only one of its two values for: ${fields}.`,
     "Fill in both the regex and the description key, or clear both. The mobile app cannot sync this subject type otherwise.",
-    ...hints,
-  ]).join(" ");
+  ].join(" ");
 };

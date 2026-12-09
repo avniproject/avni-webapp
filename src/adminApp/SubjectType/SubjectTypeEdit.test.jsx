@@ -107,6 +107,28 @@ describe("Editing a subject type saved with a half-filled name format", () => {
     );
   });
 
+  it("clears a half-filled last name format on a Group, where the field is hidden, and keeps its roles", async () => {
+    const groupRoles = [
+      {
+        role: "Member",
+        subjectMemberName: "Individual",
+        minimumNumberOfMembers: 1,
+        maximumNumberOfMembers: 10,
+      },
+    ];
+    await openAndSave({
+      type: "Group",
+      group: true,
+      groupRoles,
+      validLastNameFormat: { regex: "^[a-z]+$", descriptionKey: null },
+    });
+
+    expect(httpClient.put).toHaveBeenCalledWith(
+      "/web/subjectType/7",
+      expect.objectContaining({ validLastNameFormat: null, groupRoles }),
+    );
+  });
+
   it("saves an empty-string regex from a bundle as no format", async () => {
     await openAndSave({
       validFirstNameFormat: { regex: "", descriptionKey: null },

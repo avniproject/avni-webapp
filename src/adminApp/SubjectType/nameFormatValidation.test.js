@@ -42,9 +42,9 @@ describe("normaliseNameFormats", () => {
   });
 });
 
-describe("halfFilledNameFormatError", () => {
-  const check = (subjectType) => halfFilledNameFormatError(normaliseNameFormats(subjectType));
+const check = (subjectType) => halfFilledNameFormatError(normaliseNameFormats(subjectType));
 
+describe("halfFilledNameFormatError", () => {
   it("passes when no format is set", () => {
     expect(check(person())).toBe("");
     expect(check(person({ validFirstNameFormat: null }))).toBe("");
@@ -94,25 +94,6 @@ describe("halfFilledNameFormatError", () => {
     expect(error).not.toContain("Last name");
   });
 
-  it("says how to show middle name fields hidden by the Allow Middle Name toggle", () => {
-    const error = check({
-      type: "Person",
-      allowMiddleName: false,
-      validMiddleNameFormat: { regex: "^a$", descriptionKey: null },
-    });
-    expect(error).toContain("Middle name");
-    expect(error).toContain("Allow Middle Name");
-  });
-
-  it("says how to show middle and last name fields hidden by the type", () => {
-    const error = check({
-      type: "Individual",
-      validLastNameFormat: { regex: "^a$", descriptionKey: null },
-    });
-    expect(error).toContain("Last name");
-    expect(error).toContain("Person");
-  });
-
   it("labels the first name as Name when the type is not Person", () => {
     const error = check({
       type: "Individual",
@@ -120,5 +101,59 @@ describe("halfFilledNameFormatError", () => {
     });
     expect(error).toMatch(/\bName\b/);
     expect(error).not.toContain("Person");
+  });
+});
+
+// The mobile app checks the middle name only for a Person with Allow Middle
+// Name on, and the last name only for a Person. A half-filled format on a field
+// the screen hides does nothing but fail sync, so it is cleared, not blocked.
+describe("half-filled formats on hidden name fields", () => {
+  const halfFilled = { regex: "^a$", descriptionKey: null };
+  const complete = { regex: "^a$", descriptionKey: "key" };
+
+  it("clears a half-filled middle name format when Allow Middle Name is off", () => {
+    const result = normaliseNameFormats({
+      type: "Person",
+      allowMiddleName: false,
+      validMiddleNameFormat: halfFilled,
+    });
+    expect(result.validMiddleNameFormat).toBeNull();
+    expect(halfFilledNameFormatError(result)).toBe("");
+  });
+
+  it("clears half-filled middle and last name formats when the type is not Person", () => {
+    ["Individual", "Group", "Household", "User"].forEach((type) => {
+      const result = normaliseNameFormats({
+        type,
+        allowMiddleName: true,
+        validMiddleNameFormat: { regex: null, descriptionKey: "key" },
+        validLastNameFormat: halfFilled,
+      });
+      expect(result.validMiddleNameFormat).toBeNull();
+      expect(result.validLastNameFormat).toBeNull();
+      expect(halfFilledNameFormatError(result)).toBe("");
+    });
+  });
+
+  it("keeps a complete format on a hidden field", () => {
+    const result = normaliseNameFormats({
+      type: "Group",
+      validLastNameFormat: complete,
+    });
+    expect(result.validLastNameFormat).toEqual(complete);
+  });
+
+  it("still blocks a half-filled first name, which every type shows", () => {
+    const error = check({ type: "User", validFirstNameFormat: halfFilled });
+    expect(error).toContain("Name");
+  });
+
+  it("still blocks a half-filled middle name when the field is shown", () => {
+    const error = check({
+      type: "Person",
+      allowMiddleName: true,
+      validMiddleNameFormat: halfFilled,
+    });
+    expect(error).toContain("Middle name");
   });
 });

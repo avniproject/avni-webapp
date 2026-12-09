@@ -89,6 +89,15 @@ describe("Creating a subject type with a name format", () => {
     expect(container.textContent).toContain("description key");
   });
 
+  it("refuses to save a description key without a regex", async () => {
+    await fillInAndSave([
+      { type: "validFirstNameDescriptionKey", payload: "lowerCaseOnly" },
+    ]);
+
+    expect(httpClient.post).not.toHaveBeenCalled();
+    expect(container.textContent).toContain("First name");
+  });
+
   it("saves when both the regex and the description key are filled", async () => {
     await fillInAndSave([
       { type: "validFirstNameRegex", payload: "^[a-z]+$" },
