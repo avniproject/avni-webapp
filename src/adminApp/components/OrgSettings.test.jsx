@@ -30,13 +30,17 @@ let container;
 let root;
 
 // As GET /web/organisationConfig answers it.
-const openSettings = async (settings, { hasEditPrivilege = true } = {}) => {
+const openSettings = async (
+  settings,
+  { hasEditPrivilege = true, abdmAvailable = false } = {},
+) => {
   httpClient.fetchJson.mockResolvedValue({
     status: 200,
     json: {
       organisationConfig: settings,
       conceptList: [],
       isNewImplementation: false,
+      abdmAvailable,
     },
   });
   await act(async () =>
@@ -183,8 +187,19 @@ describe("Enable ABHA switch", () => {
     ),
   );
 
-  it("rendersEnableAbhaSwitch with its own help button", async () => {
+  it("is not shown to an organisation with no Eka settings", async () => {
     await openSettings({});
+    expect(abhaSwitch()).toBeNull();
+    expect(container.textContent).not.toContain("ABHA");
+  });
+
+  it("is still shown, so it can be switched off, where it is on without Eka settings", async () => {
+    await openSettings({ enableAbha: true });
+    expect(abhaSwitch().checked).toBe(true);
+  });
+
+  it("rendersEnableAbhaSwitch with its own help button", async () => {
+    await openSettings({}, { abdmAvailable: true });
     expect(abhaSwitch()).not.toBeNull();
     expect(abhaSwitch().checked).toBe(false);
     const helpButton = container.querySelector(
@@ -205,7 +220,7 @@ describe("Enable ABHA switch", () => {
     httpClient.put.mockResolvedValue(
       savedAs({ enableComments: true, enableAbha: true }),
     );
-    await openSettings({ enableComments: true });
+    await openSettings({ enableComments: true }, { abdmAvailable: true });
     await click(abhaSwitch());
     expect(httpClient.put).toHaveBeenCalledWith("/organisationConfig", {
       settings: { enableAbha: true },
@@ -214,7 +229,7 @@ describe("Enable ABHA switch", () => {
   });
 
   it("abhaSwitchDisabledWithoutEditPrivilege", async () => {
-    await openSettings({}, { hasEditPrivilege: false });
+    await openSettings({}, { hasEditPrivilege: false, abdmAvailable: true });
     expect(abhaSwitch().disabled).toBe(true);
     await click(abhaSwitch());
     expect(httpClient.put).not.toHaveBeenCalled();
