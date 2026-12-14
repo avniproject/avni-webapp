@@ -1,20 +1,22 @@
 // M3, HIU_FLOW_107 to 114: each ABDM record type is shown readably, structured and as a document. The fixtures are
 // records of each type built from NRCES's examples for a made-up "Test Patient", as they arrive at the HIU.
 import { summariseBundle } from "./fhirRender";
+import { asDocument } from "./__fixtures__/asDocument";
 import opSample from "./__fixtures__/op-consultation-sample.json";
 import diagnostic from "./__fixtures__/samples/DiagnosticReport.json";
-import diagnosticDoc from "./__fixtures__/samples/DiagnosticReport-document.json";
 import prescription from "./__fixtures__/samples/Prescription.json";
-import prescriptionDoc from "./__fixtures__/samples/Prescription-document.json";
 import discharge from "./__fixtures__/samples/DischargeSummary.json";
-import dischargeDoc from "./__fixtures__/samples/DischargeSummary-document.json";
 import immunisation from "./__fixtures__/samples/ImmunizationRecord.json";
-import immunisationDoc from "./__fixtures__/samples/ImmunizationRecord-document.json";
 import healthImage from "./__fixtures__/samples/HealthDocumentRecord.json";
-import healthDoc from "./__fixtures__/samples/HealthDocumentRecord-document.json";
 import wellness from "./__fixtures__/samples/WellnessRecord.json";
-import wellnessDoc from "./__fixtures__/samples/WellnessRecord-document.json";
 import invoice from "./__fixtures__/samples/Invoice.json";
+
+const diagnosticDoc = asDocument(diagnostic);
+const prescriptionDoc = asDocument(prescription);
+const dischargeDoc = asDocument(discharge);
+const immunisationDoc = asDocument(immunisation);
+const healthDoc = asDocument(healthImage);
+const wellnessDoc = asDocument(wellness);
 
 const items = (s) => s.sections.flatMap((x) => x.items);
 const item = (s, label) => items(s).find((i) => i.label === label);

@@ -3,8 +3,10 @@ import { createRoot } from "react-dom/client";
 import FhirBundleView from "./FhirBundleView";
 import discharge from "./__fixtures__/samples/DischargeSummary.json";
 import healthImage from "./__fixtures__/samples/HealthDocumentRecord.json";
-import healthDoc from "./__fixtures__/samples/HealthDocumentRecord-document.json";
+import { asDocument } from "./__fixtures__/asDocument";
 import invoice from "./__fixtures__/samples/Invoice.json";
+
+const healthDoc = asDocument(healthImage);
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 

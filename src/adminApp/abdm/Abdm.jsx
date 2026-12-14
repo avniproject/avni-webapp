@@ -17,6 +17,7 @@ import {
 } from "@mui/material";
 import * as api from "./api";
 import FhirBundleView from "./FhirBundleView";
+import { formatIst } from "./dates";
 import UserInfo from "../../common/model/UserInfo";
 import { Privilege } from "openchs-models";
 
@@ -110,15 +111,7 @@ const day = (t) => {
     year: "numeric",
   });
 };
-const fmt = (t) => {
-  const d = t ? new Date(t) : null;
-  if (!d || isNaN(d.getTime())) return t ? String(t) : "";
-  return d.toLocaleString("en-IN", {
-    timeZone: "Asia/Kolkata",
-    dateStyle: "medium",
-    timeStyle: "medium",
-  });
-};
+const fmt = (t) => formatIst(t, "medium") ?? (t ? String(t) : "");
 
 // Patients approve, withdraw and link from their own app, and the server links on a schedule: tabs that show those
 // refresh themselves this often.

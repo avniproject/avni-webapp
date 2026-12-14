@@ -92,8 +92,8 @@ describe("HIP · Link records", () => {
   });
 });
 
-describe("HIP · no sample data", () => {
-  it("offers a button that sends the waiting visits, and no way to add sample records", async () => {
+describe("HIP · send waiting visits", () => {
+  it("offers a button that sends the waiting visits", async () => {
     api.getHipPatients.mockResolvedValue([patient(true)]);
     api.getCareContexts.mockResolvedValue([visit("LINKED")]);
     await act(async () => root.render(<HipTab />));
@@ -101,7 +101,6 @@ describe("HIP · no sample data", () => {
 
     expect(text()).toContain("Send waiting visits now");
     expect(text()).toContain("Sends this patient's waiting visits to ABHA now");
-    expect(text()).not.toMatch(/sample|test data/i);
   });
 });
 

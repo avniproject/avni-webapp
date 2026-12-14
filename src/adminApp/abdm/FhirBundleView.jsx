@@ -11,17 +11,10 @@ import {
   TableCell,
 } from "@mui/material";
 import { summariseBundle, withoutAttachmentData } from "./fhirRender";
+import { formatIst } from "./dates";
 
 // FHIR dates are ISO UTC; shown in Indian time, as the health worker saw the visit.
-const displayDate = (value) => {
-  const d = value ? new Date(value) : null;
-  if (!d || isNaN(d.getTime())) return value || "-";
-  return d.toLocaleString("en-IN", {
-    timeZone: "Asia/Kolkata",
-    dateStyle: "medium",
-    timeStyle: "short",
-  });
-};
+const displayDate = (value) => formatIst(value, "short") ?? (value || "-");
 
 const displaySize = (bytes) =>
   bytes >= 1024 ? `${(bytes / 1024).toFixed(1)} KB` : `${bytes} bytes`;

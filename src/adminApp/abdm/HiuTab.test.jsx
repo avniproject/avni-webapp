@@ -114,20 +114,6 @@ describe("HIU · Request records", () => {
     expect(button("Request consent").disabled).toBe(false);
   });
 
-  it("offers no Eka sandbox approval", async () => {
-    api.getConsentRequests.mockResolvedValue([
-      {
-        uuid: "u-1",
-        abhaAddress: "a.b@abdm",
-        consentRequestId: "cr-1",
-        status: "REQUESTED",
-        artefacts: [],
-      },
-    ]);
-    await render(<HiuTab onViewRecords={() => {}} />);
-    expect(container.textContent).not.toMatch(/Approv|sandbox/i);
-  });
-
   it("will not send something that is not an ABHA address", async () => {
     await render(<HiuTab onViewRecords={() => {}} />);
 

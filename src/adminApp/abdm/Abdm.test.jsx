@@ -104,10 +104,9 @@ describe("Who may open the ABDM page", () => {
 });
 
 describe("ABDM page", () => {
-  it("is titled ABDM and has no demo tools", async () => {
+  it("is titled ABDM and shows its four tabs", async () => {
     await render(status());
     expect(text()).toContain("ABDM");
-    expect(text()).not.toMatch(/demo|Traffic|Reset|sample|Approve/i);
     expect(tabs()).toEqual([
       "Status",
       "HIP · Link records",

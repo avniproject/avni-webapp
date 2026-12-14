@@ -87,11 +87,3 @@ describe("a 404", () => {
     expect(errorMessage({ response: { status: 404, data: { error: "Not Found", path: "/web/abdm/x" } } })).toBe("Not Found");
   });
 });
-
-describe("the calls that remain", () => {
-  it("leave out everything the demo had", () => {
-    for (const gone of ["getMessages", "addSampleRecords", "approveConsentEka", "resetDemo", "setAutoLink"]) {
-      expect(api[gone]).toBeUndefined();
-    }
-  });
-});

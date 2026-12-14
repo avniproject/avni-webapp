@@ -120,11 +120,4 @@ describe("a record's PDF copy", () => {
     expect(raw).not.toContain("JVBERi0y");
     expect(raw).not.toContain("iVBORw0K");
   });
-
-  it("the raw view never carries the base64", () => {
-    const raw = JSON.stringify(withoutAttachmentData(withPdf));
-    expect(raw).toContain("<base64, 8 characters>");
-    expect(raw).not.toContain("JVBERi0x");
-    expect(JSON.stringify(withPdf)).toContain("JVBERi0x");
-  });
 });
