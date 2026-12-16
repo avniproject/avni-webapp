@@ -14,6 +14,7 @@ export const OrgSettings = ({ hasEditPrivilege, dataDeletedIndicator }) => {
   const [showEncryptionWarningMessage, setShowEncryptionWarningMessage] =
     useState(false);
   const [defaultSnackbarStatus, setDefaultSnackbarStatus] = useState(true);
+  const [abdmAvailable, setAbdmAvailable] = useState(false);
 
   const dispatch = useDispatch();
 
@@ -22,7 +23,10 @@ export const OrgSettings = ({ hasEditPrivilege, dataDeletedIndicator }) => {
     http
       .fetchJson("/web/organisationConfig")
       .then((response) => response.json)
-      .then(({ organisationConfig }) => setOrgSettings(organisationConfig));
+      .then(({ organisationConfig, abdmAvailable }) => {
+        setOrgSettings(organisationConfig);
+        setAbdmAvailable(abdmAvailable === true);
+      });
   }, [dataDeletedIndicator]);
 
   const onSettingsChange = (settingsName, value) => {
@@ -70,6 +74,8 @@ export const OrgSettings = ({ hasEditPrivilege, dataDeletedIndicator }) => {
     showSummaryButton: "showSummaryButton",
     useKeycloakAsIDP: "useKeycloakAsIDP",
     enableMessaging: "enableMessaging",
+    enableAbha: "enableAbha",
+    enableAbdmRecordSharing: "enableAbdmRecordSharing",
     useMinioForStorage: "useMinioForStorage",
     skipRuleExecution: "skipRuleExecution",
     maxAddressDisplayInlineCount: "maxAddressDisplayInlineCount",
@@ -136,6 +142,19 @@ export const OrgSettings = ({ hasEditPrivilege, dataDeletedIndicator }) => {
           "Enable Messaging",
           "ENABLE_MESSAGING_BUTTON",
         )}
+        {(abdmAvailable ||
+          orgSettings[organisationConfigSettingKeys.enableAbha]) &&
+          renderSimpleSetting(
+            organisationConfigSettingKeys.enableAbha,
+            "Enable ABHA",
+            "ENABLE_ABHA",
+          )}
+        {orgSettings[organisationConfigSettingKeys.enableAbha] &&
+          renderSimpleSetting(
+            organisationConfigSettingKeys.enableAbdmRecordSharing,
+            "Share health records through ABDM",
+            "ENABLE_ABDM_RECORD_SHARING",
+          )}
         {renderSimpleSetting(
           organisationConfigSettingKeys.useKeycloakAsIDP,
           "Use Keycloak as IDP",
