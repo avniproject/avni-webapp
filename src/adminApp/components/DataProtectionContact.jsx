@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Alert,
   Button,
@@ -105,6 +105,10 @@ export const DataProtectionContact = ({
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState();
   const [saving, setSaving] = useState(false);
+  const [loadError, setLoadError] = useState();
+  // Counts loads. A save reply from before the latest load is ignored, so the newer load wins; edits
+  // not yet saved when a reload happens are discarded.
+  const loadCount = useRef(0);
   const dispatch = useDispatch();
 
   const locales = languages.map((language) => language.id);
@@ -115,10 +119,13 @@ export const DataProtectionContact = ({
   };
 
   useEffect(() => {
+    let ignore = false;
+    loadCount.current += 1;
     http
       .fetchJson("/web/organisationConfig")
       .then((response) => response.json)
       .then(({ organisationConfig }) => {
+        if (ignore) return;
         const settings = organisationConfig || {};
         const orgLanguages = getLocales({ settings }).filter(
           (locale) => locale.id !== "en",
@@ -130,9 +137,26 @@ export const DataProtectionContact = ({
         );
         setSaved(false);
         setError(undefined);
+        setLoadError(undefined);
+      })
+      .catch((e) => {
+        if (ignore) return;
+        setDraft(undefined);
+        setLoadError(refusalReason(e));
       });
+    return () => {
+      ignore = true;
+    };
   }, [dataDeletedIndicator]);
 
+  if (loadError)
+    return (
+      <Grid container direction={"column"} spacing={1} sx={{ mt: 2 }}>
+        <Grid>
+          <Alert severity="error">{loadError}</Alert>
+        </Grid>
+      </Grid>
+    );
   if (!draft) return <div />;
 
   const changeField = (field, value) => {
@@ -170,6 +194,7 @@ export const DataProtectionContact = ({
     setSaving(true);
     setSaved(false);
     setError(undefined);
+    const startedAt = loadCount.current;
     const payload = {
       settings: {
         dataProtectionContact: contactToSave(stored, draft, locales),
@@ -178,6 +203,7 @@ export const DataProtectionContact = ({
     return http
       .put("/organisationConfig", payload)
       .then((response) => {
+        if (startedAt !== loadCount.current) return;
         if (response.status === 200 || response.status === 201) {
           const settings = response.data.settings || {};
           show(
@@ -189,7 +215,9 @@ export const DataProtectionContact = ({
           setSaved(true);
         }
       })
-      .catch((e) => setError(refusalReason(e)))
+      .catch(
+        (e) => startedAt === loadCount.current && setError(refusalReason(e)),
+      )
       .finally(() => setSaving(false));
   };
 

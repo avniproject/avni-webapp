@@ -372,3 +372,63 @@ describe("A translation that needs review", () => {
     assert.isTrue(needsReview("translations.hi_IN.role"));
   });
 });
+
+describe("Data protection contact card, when the load or save goes astray", () => {
+  it("shows the server's reason and no form when the settings cannot be read", async () => {
+    httpClient.fetchJson.mockRejectedValue(
+      Object.assign(new Error("x"), {
+        response: { data: { message: "Settings are unavailable" } },
+      }),
+    );
+    await act(async () =>
+      root.render(
+        <DataProtectionContact
+          hasEditPrivilege={true}
+          dataDeletedIndicator={false}
+        />,
+      ),
+    );
+    assert.include(container.textContent, "Settings are unavailable");
+    assert.isUndefined(button("Save"));
+    assert.equal(inputs().length, 0);
+  });
+
+  it("a save reply that arrives after a newer load does not overwrite it", async () => {
+    const load = (contact) => ({
+      status: 200,
+      json: { organisationConfig: { dataProtectionContact: contact } },
+    });
+    httpClient.fetchJson.mockResolvedValue(load(storedContact));
+    let lateReply;
+    httpClient.put.mockImplementation(
+      () => new Promise((resolve) => (lateReply = resolve)),
+    );
+    const render = (indicator) =>
+      act(async () =>
+        root.render(
+          <DataProtectionContact
+            hasEditPrivilege={true}
+            dataDeletedIndicator={indicator}
+          />,
+        ),
+      );
+    await render(false);
+    await click(button("Save"));
+    httpClient.fetchJson.mockResolvedValue(
+      load({ ...storedContact, publicName: "Newer Trust" }),
+    );
+    await render(true);
+    assert.equal(input("publicName").value, "Newer Trust");
+    await act(async () =>
+      lateReply({
+        status: 200,
+        data: {
+          settings: {
+            dataProtectionContact: { ...storedContact, publicName: "Old save" },
+          },
+        },
+      }),
+    );
+    assert.equal(input("publicName").value, "Newer Trust");
+  });
+});
