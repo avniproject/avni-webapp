@@ -284,6 +284,21 @@ describe("ConsentNoticePage: saving the whole notice", () => {
     ]);
   });
 
+  it("always sends the always-on withdrawal channel it shows ticked", async () => {
+    const routes = routesFor({
+      trees: { v2: draft({ withdrawalChannels: ["PHONE"] }) },
+    });
+    routes[PUT] = savedReply;
+    answer(routes);
+    await open();
+    await typeInto(field("Purpose 1 name"), "Screening");
+    await click(buttonNamed("Save"));
+    assert.deepEqual(sent()[0].body.withdrawalChannels, [
+      "FIELD_WORKER",
+      "PHONE",
+    ]);
+  });
+
   it("keeps the saved notice, so the next save sends the new version", async () => {
     const routes = routesFor();
     routes[PUT] = savedReply;

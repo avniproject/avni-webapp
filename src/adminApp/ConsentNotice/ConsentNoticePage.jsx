@@ -34,6 +34,7 @@ import {
 } from "./ConsentNoticeApi";
 import { linkOptions } from "./linkOptions";
 import { publishBlockers, publishWarnings } from "./publishChecks";
+import { listOf } from "./noticeOptions";
 import NoticeTab from "./NoticeTab";
 import PublishDialog from "./PublishDialog";
 
@@ -223,6 +224,13 @@ const ConsentNoticePage = () => {
     whileBusy(async () => {
       clearMessages();
       const { warnings, ...whole } = edited;
+      // The tab shows an always-on channel ticked even when the stored draft lacks it; send what it shows.
+      const alwaysOn = listOf(options, "withdrawalChannels")
+        .filter((channel) => channel.alwaysOn === true)
+        .map((channel) => channel.code);
+      whole.withdrawalChannels = [
+        ...new Set([...alwaysOn, ...(whole.withdrawalChannels || [])]),
+      ];
       try {
         showVersion(await saveVersion(notice.uuid, whole));
       } catch (error) {
