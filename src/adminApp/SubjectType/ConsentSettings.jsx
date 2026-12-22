@@ -63,8 +63,13 @@ export const ConsentSettings = ({ subjectType, dispatch }) => {
     setBusy(true);
     setMessage("");
     try {
-      const reply = await saveConsentSwitch(callUuid, next);
+      const answer = await saveConsentSwitch(callUuid, next);
       if (isStale()) return;
+      // Only a plain object is read as the server's values; anything else falls back to what was sent.
+      const reply =
+        answer && typeof answer === "object" && !Array.isArray(answer)
+          ? answer
+          : {};
       Object.values(CONSENT_SETTING_KEYS).forEach((setting) => {
         if (setting in reply)
           dispatch({

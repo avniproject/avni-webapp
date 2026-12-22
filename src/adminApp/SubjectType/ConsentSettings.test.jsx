@@ -224,6 +224,22 @@ describe("ConsentSettings", () => {
     );
   });
 
+  [
+    ["a string", "ok"],
+    ["null", null],
+    ["an array", []],
+  ].forEach(([name, body]) => {
+    it(`falls back to the values sent when the reply body is ${name}`, async () => {
+      saveConsentSwitch.mockResolvedValue(body);
+      await render();
+
+      await toggle(SWITCH);
+
+      assert.equal(alertText(), undefined);
+      assert.isTrue(probe.state.settings.consentRequired);
+    });
+  });
+
   it("clears the last refusal when the next change is saved", async () => {
     saveConsentSwitch.mockRejectedValueOnce(
       new HttpError("Subject type not found.", 404),
