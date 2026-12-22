@@ -5,6 +5,10 @@ import {
   Box,
   Button,
   Chip,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
   Paper,
   Table,
   TableBody,
@@ -18,9 +22,12 @@ import {
 import { localeChoices } from "common/constants";
 import {
   addLanguage,
+  createDraftFrom,
+  exportSet,
   getSet,
   isStaleCopyRefusal,
   refusalMessage,
+  releaseSet,
   saveLanguage,
   saveStructure,
 } from "./ConsentTemplateSetApi";
@@ -74,6 +81,8 @@ const ConsentNoticeTemplateEditor = () => {
   const [staleCopy, setStaleCopy] = useState(false);
   const [tab, setTab] = useState("wording");
   const [structureText, setStructureText] = useState("");
+  const [confirmingRelease, setConfirmingRelease] = useState(false);
+  const [draftName, setDraftName] = useState();
 
   const load = useCallback(async () => {
     try {
@@ -169,6 +178,42 @@ const ConsentNoticeTemplateEditor = () => {
     }
   };
 
+  const release = async () => {
+    setConfirmingRelease(false);
+    setMessage(undefined);
+    setStaleCopy(false);
+    try {
+      const released = await releaseSet(set.uuid, set.version);
+      setSet(released);
+      setEdits({});
+    } catch (error) {
+      refused(error);
+    }
+  };
+
+  const exportThisSet = async () => {
+    setMessage(undefined);
+    setStaleCopy(false);
+    try {
+      await exportSet(set.uuid, set.name);
+    } catch (error) {
+      setMessage(error.message);
+    }
+  };
+
+  const startDraft = async () => {
+    const name = draftName;
+    setDraftName(undefined);
+    setMessage(undefined);
+    setStaleCopy(false);
+    try {
+      const created = await createDraftFrom(set.uuid, name);
+      navigate(`/consentNoticeTemplates/${created.uuid}`);
+    } catch (error) {
+      refused(error);
+    }
+  };
+
   if (!set) {
     return (
       <Box sx={{ p: 2 }}>
@@ -185,6 +230,7 @@ const ConsentNoticeTemplateEditor = () => {
   const english = contentOf(set, "en");
   const saved = contentOf(set, locale);
   const isEnglish = locale === "en";
+  const readOnly = set.status === "released";
   const notAdded = localeChoices.filter(
     ({ id }) => !set.languages.some((l) => l.locale === id),
   );
@@ -201,6 +247,11 @@ const ConsentNoticeTemplateEditor = () => {
           label={set.status === "released" ? "Released" : "Draft"}
         />
       </Typography>
+      {readOnly && (
+        <Alert severity="info" sx={{ mb: 2 }}>
+          Released sets can't be changed. Start a new draft from this one.
+        </Alert>
+      )}
       {message && (
         <Alert
           severity="error"
@@ -213,6 +264,24 @@ const ConsentNoticeTemplateEditor = () => {
           {staleCopy && " Reloading loses what you typed."}
         </Alert>
       )}
+      <Box sx={{ mb: 2 }}>
+        <Button onClick={exportThisSet}>Export</Button>
+        <Button onClick={() => setDraftName("")}>New draft</Button>
+        {!readOnly && (
+          <Button
+            variant="contained"
+            onClick={() => setConfirmingRelease(true)}
+            disabled={dirty}
+          >
+            Release
+          </Button>
+        )}
+        {!readOnly && dirty && (
+          <Typography component="span" sx={{ ml: 1 }}>
+            Save before releasing
+          </Typography>
+        )}
+      </Box>
       <Box sx={{ mb: 2 }}>
         <Button
           variant={tab === "wording" ? "contained" : "text"}
@@ -234,6 +303,7 @@ const ConsentNoticeTemplateEditor = () => {
             fullWidth
             minRows={12}
             value={structureText}
+            disabled={readOnly}
             onChange={(e) => setStructureText(e.target.value)}
             slotProps={{
               htmlInput: {
@@ -242,14 +312,16 @@ const ConsentNoticeTemplateEditor = () => {
               },
             }}
           />
-          <Button
-            variant="contained"
-            sx={{ mt: 2 }}
-            onClick={saveThisStructure}
-            disabled={!structureDirty}
-          >
-            Save structure
-          </Button>
+          {!readOnly && (
+            <Button
+              variant="contained"
+              sx={{ mt: 2 }}
+              onClick={saveThisStructure}
+              disabled={!structureDirty}
+            >
+              Save structure
+            </Button>
+          )}
         </Box>
       ) : (
         <>
@@ -270,24 +342,26 @@ const ConsentNoticeTemplateEditor = () => {
               </option>
             ))}
           </TextField>
-          <TextField
-            select
-            label="Add language"
-            value=""
-            onChange={(e) => addThisLanguage(e.target.value)}
-            slotProps={{
-              select: { native: true },
-              htmlInput: { "aria-label": "Add language" },
-            }}
-            sx={{ mb: 2, ml: 2, minWidth: 200 }}
-          >
-            <option value="">Add language</option>
-            {notAdded.map(({ id, name }) => (
-              <option key={id} value={id}>
-                {name}
-              </option>
-            ))}
-          </TextField>
+          {!readOnly && (
+            <TextField
+              select
+              label="Add language"
+              value=""
+              onChange={(e) => addThisLanguage(e.target.value)}
+              slotProps={{
+                select: { native: true },
+                htmlInput: { "aria-label": "Add language" },
+              }}
+              sx={{ mb: 2, ml: 2, minWidth: 200 }}
+            >
+              <option value="">Add language</option>
+              {notAdded.map(({ id, name }) => (
+                <option key={id} value={id}>
+                  {name}
+                </option>
+              ))}
+            </TextField>
+          )}
           <TableContainer component={Paper}>
             <Table size="small">
               <TableHead>
@@ -316,6 +390,7 @@ const ConsentNoticeTemplateEditor = () => {
                           size="small"
                           fullWidth
                           multiline
+                          disabled={readOnly}
                           value={shown}
                           onChange={(e) =>
                             setEdits({ ...edits, [key]: e.target.value })
@@ -336,17 +411,61 @@ const ConsentNoticeTemplateEditor = () => {
               </TableBody>
             </Table>
           </TableContainer>
-          <Box sx={{ mt: 2 }}>
-            <Button
-              variant="contained"
-              onClick={saveThisLanguage}
-              disabled={!dirty}
-            >
-              Save language
-            </Button>
-          </Box>
+          {!readOnly && (
+            <Box sx={{ mt: 2 }}>
+              <Button
+                variant="contained"
+                onClick={saveThisLanguage}
+                disabled={Object.keys(edits).length === 0}
+              >
+                Save language
+              </Button>
+            </Box>
+          )}
         </>
       )}
+      <Dialog
+        open={confirmingRelease}
+        onClose={() => setConfirmingRelease(false)}
+      >
+        <DialogTitle>Release {set.name}?</DialogTitle>
+        <DialogContent>
+          <Typography>
+            Release {set.name}? Once released it can't be changed. The server
+            refuses the release if any wording is missing.
+          </Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setConfirmingRelease(false)}>Cancel</Button>
+          <Button onClick={release}>Yes, release</Button>
+        </DialogActions>
+      </Dialog>
+      <Dialog
+        open={draftName !== undefined}
+        onClose={() => setDraftName(undefined)}
+      >
+        <DialogTitle>New draft from {set.name}</DialogTitle>
+        <DialogContent>
+          <TextField
+            autoFocus
+            margin="dense"
+            label="Name of the new draft"
+            type="text"
+            fullWidth
+            value={draftName || ""}
+            onChange={(e) => setDraftName(e.target.value)}
+          />
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setDraftName(undefined)}>Cancel</Button>
+          <Button
+            onClick={startDraft}
+            disabled={(draftName || "").trim() === ""}
+          >
+            Create draft
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Box>
   );
 };

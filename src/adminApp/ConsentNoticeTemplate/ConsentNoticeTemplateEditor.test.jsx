@@ -403,3 +403,161 @@ describe("ConsentNoticeTemplateEditor: add a language, edit the structure", () =
     assert.include(text(), refusal);
   });
 });
+
+describe("ConsentNoticeTemplateEditor: release, and released sets read-only", () => {
+  it("offers Release on a draft with no unsaved edits, and releases with the version", async () => {
+    respond({
+      "POST /web/consentTemplateSet/set-1/release?version=3": () => ({
+        ...makeDraft(),
+        status: "released",
+        version: 4,
+      }),
+    });
+    await open();
+    assert.isFalse(button("Release").disabled);
+    await click(button("Release"));
+    assert.include(
+      document.body.textContent,
+      "Release notice.v2? Once released it can't be changed.",
+    );
+    await click(button("Yes, release"));
+    assert.equal(
+      sentCalls()[0][0],
+      "/web/consentTemplateSet/set-1/release?version=3",
+    );
+    assert.include(
+      text(),
+      "Released sets can't be changed. Start a new draft from this one.",
+    );
+  });
+
+  it("disables Release while there are unsaved edits and enables it after saving", async () => {
+    respond({
+      "PUT /web/consentTemplateSet/set-1/language/en?version=3": {
+        locale: "en",
+        content: { "rights.ACCESS": "A" },
+        templateSetVersion: 4,
+      },
+    });
+    await open();
+    await typeInto(box("rights.ACCESS"), "Right of access");
+    assert.isTrue(button("Release").disabled);
+    assert.include(text(), "Save before releasing");
+    await click(button("Save language"));
+    assert.isFalse(button("Release").disabled);
+    assert.notInclude(text(), "Save before releasing");
+  });
+
+  it("disables Release while the structure has unsaved edits", async () => {
+    respond();
+    await open();
+    await click(button("Structure"));
+    await typeInto(structureBox(), "{}");
+    assert.isTrue(button("Release").disabled);
+  });
+
+  it("shows the server's refusal when a release is refused", async () => {
+    const refusal =
+      "Consent template set notice.v2 can't be released: hi_IN has no wording for rights.ACCESS; hi_IN has no wording for notice.title";
+    respond({
+      "POST /web/consentTemplateSet/set-1/release?version=3": {
+        reject: { status: 400, message: refusal },
+      },
+    });
+    await open();
+    await click(button("Release"));
+    await click(button("Yes, release"));
+    assert.include(text(), refusal);
+    assert.equal(button("Release") && button("Release").disabled, false);
+  });
+
+  it("shows a sentence when a release is refused with an empty body", async () => {
+    respond({
+      "POST /web/consentTemplateSet/set-1/release?version=3": {
+        reject: { status: 400, message: "Bad Request" },
+      },
+    });
+    await open();
+    await click(button("Release"));
+    await click(button("Yes, release"));
+    assert.include(
+      text(),
+      "The server refused this without a reason. Check the set's wording, then try again.",
+    );
+  });
+
+  it("opens a released set read-only", async () => {
+    draft = { ...makeDraft(), status: "released" };
+    respond();
+    await open();
+    await choose(languagePicker(), "hi_IN");
+    container
+      .querySelectorAll("textarea:not([aria-hidden])")
+      .forEach((t) => assert.isTrue(t.disabled));
+    ["Save language", "Save structure", "Release"].forEach((label) =>
+      assert.isUndefined(button(label)),
+    );
+    assert.isNull(addPicker());
+    assert.include(
+      text(),
+      "Released sets can't be changed. Start a new draft from this one.",
+    );
+    assert.isDefined(button("Export"));
+    assert.isDefined(button("New draft"));
+  });
+
+  it("makes the structure read-only on a released set", async () => {
+    draft = { ...makeDraft(), status: "released" };
+    respond();
+    await open();
+    await click(button("Structure"));
+    assert.isTrue(structureBox().disabled);
+    assert.isUndefined(button("Save structure"));
+  });
+
+  it("sends no write for a released set", async () => {
+    draft = { ...makeDraft(), status: "released" };
+    respond();
+    await open();
+    await choose(languagePicker(), "hi_IN");
+    await click(button("Structure"));
+    await click(button("Wording"));
+    assert.equal(sentCalls().length, 0);
+  });
+
+  it("exports the set from the editor", async () => {
+    respond();
+    httpClient.downloadFile.mockResolvedValue();
+    await open();
+    await click(button("Export"));
+    assert.deepEqual(httpClient.downloadFile.mock.calls[0], [
+      "/web/consentTemplateSet/set-1/export",
+      "notice.v2.json",
+    ]);
+  });
+
+  it("shows when the export fails", async () => {
+    respond();
+    httpClient.downloadFile.mockRejectedValue({ response: { status: 500 } });
+    await open();
+    await click(button("Export"));
+    assert.include(text(), "Could not download notice.v2: 500");
+  });
+
+  it("starts a new draft from the set and opens it", async () => {
+    respond({
+      "POST /web/consentTemplateSet/set-1/draft": { uuid: "new-uuid" },
+    });
+    await open();
+    await click(button("New draft"));
+    await typeInto(
+      document.body.querySelector("input[type=text]"),
+      "notice.v3",
+    );
+    await click(button("Create draft"));
+    assert.equal(sentCalls()[0][1].body, JSON.stringify({ name: "notice.v3" }));
+    assert.deepEqual(mockNavigate.mock.calls[0], [
+      "/consentNoticeTemplates/new-uuid",
+    ]);
+  });
+});
