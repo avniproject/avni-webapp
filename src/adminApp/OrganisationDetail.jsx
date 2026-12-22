@@ -12,6 +12,7 @@ import {
 import { Title } from "react-admin";
 import { DeleteData } from "./components/DeleteData";
 import { OrgSettings } from "./components/OrgSettings";
+import { DataProtectionContact } from "./components/DataProtectionContact";
 import { isProduction } from "./domain/OrganisationCategory";
 import OrganisationService from "../common/service/OrganisationService";
 import _ from "lodash";
@@ -66,6 +67,12 @@ export const OrganisationDetail = ({
                 Organisation Name : {name}
               </Typography>
               <OrgSettings
+                hasEditPrivilege={hasEditPrivilege}
+                dataDeletedIndicator={dataDeletedIndicator}
+              />
+            </Grid>
+            <Grid>
+              <DataProtectionContact
                 hasEditPrivilege={hasEditPrivilege}
                 dataDeletedIndicator={dataDeletedIndicator}
               />
