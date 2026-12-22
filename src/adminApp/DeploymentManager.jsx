@@ -1,5 +1,6 @@
 import { useEffect } from "react";
-import { Admin, Resource } from "react-admin";
+import { Admin, CustomRoutes, Resource } from "react-admin";
+import { Route } from "react-router-dom";
 import PropTypes from "prop-types";
 import { useSelector, useDispatch } from "react-redux";
 
@@ -12,32 +13,34 @@ import {
   AccountCreate,
   AccountDetails,
   AccountEdit,
-  AccountList
+  AccountList,
 } from "./Account";
 import {
   AccountOrgAdminUserCreate,
   AccountOrgAdminUserDetail,
   AccountOrgAdminUserEdit,
-  AccountOrgAdminUserList
+  AccountOrgAdminUserList,
 } from "./AccountOrgAdminUser";
 import {
   OrganisationCreate,
   OrganisationDetails,
   OrganisationEdit,
-  OrganisationList
+  OrganisationList,
 } from "./Organisation";
 import {
   organisationGroupCreate,
   organisationGroupEdit,
   OrganisationGroupList,
-  OrganisationGroupShow
+  OrganisationGroupShow,
 } from "./OrganisationGroup";
 import AdminAppBar from "../common/components/AdminAppBar";
+import ConsentNoticeTemplateList from "./ConsentNoticeTemplate/ConsentNoticeTemplateList";
+import ConsentNoticeTemplateEditor from "./ConsentNoticeTemplate/ConsentNoticeTemplateEditor";
 
 const DeploymentManager = () => {
   const dispatch = useDispatch();
-  const user = useSelector(state => state.app.authSession);
-  const userInfo = useSelector(state => state.app.userInfo);
+  const user = useSelector((state) => state.app.authSession);
+  const userInfo = useSelector((state) => state.app.userInfo);
 
   useEffect(() => {
     dispatch(getAdminOrgs());
@@ -50,9 +53,9 @@ const DeploymentManager = () => {
       appBar={WithProps(
         {
           username: user?.username,
-          lastSessionTimeMillis: userInfo?.lastSessionTime
+          lastSessionTimeMillis: userInfo?.lastSessionTime,
         },
-        AdminAppBar
+        AdminAppBar,
       )}
       layout={AdminLayout}
       basename="/admin"
@@ -72,15 +75,15 @@ const DeploymentManager = () => {
         list={AccountOrgAdminUserList}
         create={WithProps(
           { user, region: userInfo.region },
-          AccountOrgAdminUserCreate
+          AccountOrgAdminUserCreate,
         )}
         show={WithProps(
           { user, region: userInfo.region },
-          AccountOrgAdminUserDetail
+          AccountOrgAdminUserDetail,
         )}
         edit={WithProps(
           { user, region: userInfo.region },
-          AccountOrgAdminUserEdit
+          AccountOrgAdminUserEdit,
         )}
       />
       <Resource
@@ -99,15 +102,26 @@ const DeploymentManager = () => {
         show={OrganisationGroupShow}
         edit={organisationGroupEdit}
       />
+      <Resource
+        name="consentNoticeTemplate"
+        options={{ label: "Consent Notice Templates" }}
+        list={ConsentNoticeTemplateList}
+      />
       <Resource name="organisationCategory" />
       <Resource name="organisationStatus" />
+      <CustomRoutes>
+        <Route
+          path="/consentNoticeTemplates/:uuid"
+          element={<ConsentNoticeTemplateEditor />}
+        />
+      </CustomRoutes>
     </Admin>
   );
 };
 
 DeploymentManager.propTypes = {
   user: PropTypes.object,
-  userInfo: PropTypes.object
+  userInfo: PropTypes.object,
 };
 
 export default DeploymentManager;
