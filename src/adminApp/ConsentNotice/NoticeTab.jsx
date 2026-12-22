@@ -199,13 +199,18 @@ const NoticeTab = ({
 
   const purposes = (notice && notice.purposes) || EMPTY;
   const recipients = (notice && notice.recipients) || EMPTY;
+  // The picker options depend only on each purpose's uuid and name; typing in any other field leaves them alone,
+  // so the recipient rows, which are memoised on them, do not re-render.
+  const purposeKey = JSON.stringify(
+    purposes.map((purpose) => [purpose.uuid, purpose.name]),
+  );
   const purposeOptions = useMemo(
     () =>
-      purposes.map((purpose, index) => ({
-        label: purposeTitle(purpose, index).replace(/^Purpose "(.*)"$/, "$1"),
-        value: { uuid: purpose.uuid },
+      JSON.parse(purposeKey).map(([uuid, name], index) => ({
+        label: purposeTitle({ name }, index).replace(/^Purpose "(.*)"$/, "$1"),
+        value: { uuid },
       })),
-    [purposes],
+    [purposeKey],
   );
   const placed = useMemo(
     () => placeProblems(problems, notice || {}),

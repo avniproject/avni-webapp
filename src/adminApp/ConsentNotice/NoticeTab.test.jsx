@@ -276,6 +276,16 @@ describe("NoticeTab", () => {
     assert.equal(mockRenderCounts["Purpose 2 name"], before);
   });
 
+  it("does not re-render the recipients when typing in a purpose's detail", async () => {
+    await open();
+    const before = mockRenderCounts["Recipient 1 names"];
+    await typeInto(field("Purpose 1 detail"), "More about screening");
+    assert.equal(latest.purposes[0].detail, "More about screening");
+    assert.equal(mockRenderCounts["Recipient 1 names"], before);
+    await typeInto(field("Purpose 1 name"), "Screening");
+    assert.isAbove(mockRenderCounts["Recipient 1 names"], before);
+  });
+
   it("lets nothing change when read-only", async () => {
     await open(draft(), { readOnly: true });
     assert.isAbove(writeControls().length, 10);
