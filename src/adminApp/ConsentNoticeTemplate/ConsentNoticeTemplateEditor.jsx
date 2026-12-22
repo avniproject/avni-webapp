@@ -17,10 +17,12 @@ import {
 } from "@mui/material";
 import { localeChoices } from "common/constants";
 import {
+  addLanguage,
   getSet,
   isStaleCopyRefusal,
   refusalMessage,
   saveLanguage,
+  saveStructure,
 } from "./ConsentTemplateSetApi";
 
 const LOCALE_NAMES = Object.fromEntries(
@@ -56,6 +58,7 @@ export const itemKeys = (structure, languages) => {
 };
 
 const isBlank = (value) => typeof value !== "string" || value.trim() === "";
+const formatted = (structure) => JSON.stringify(structure, null, 2);
 const contentOf = (set, locale) => {
   const language = set.languages.find((l) => l.locale === locale);
   return (language && language.content) || {};
@@ -69,6 +72,8 @@ const ConsentNoticeTemplateEditor = () => {
   const [edits, setEdits] = useState({});
   const [message, setMessage] = useState();
   const [staleCopy, setStaleCopy] = useState(false);
+  const [tab, setTab] = useState("wording");
+  const [structureText, setStructureText] = useState("");
 
   const load = useCallback(async () => {
     try {
@@ -80,6 +85,7 @@ const ConsentNoticeTemplateEditor = () => {
           : (loaded.languages[0] || {}).locale || "en",
       );
       setEdits({});
+      setStructureText(formatted(loaded.structure));
       setMessage(undefined);
       setStaleCopy(false);
     } catch (error) {
@@ -91,7 +97,8 @@ const ConsentNoticeTemplateEditor = () => {
     load();
   }, [load]);
 
-  const dirty = Object.keys(edits).length > 0;
+  const structureDirty = !!set && structureText !== formatted(set.structure);
+  const dirty = Object.keys(edits).length > 0 || structureDirty;
 
   const refused = (error) => {
     setStaleCopy(isStaleCopyRefusal(error));
@@ -128,6 +135,40 @@ const ConsentNoticeTemplateEditor = () => {
     }
   };
 
+  const addThisLanguage = async (next) => {
+    if (!next) return;
+    if (dirty && !window.confirm("Discard unsaved changes?")) return;
+    setMessage(undefined);
+    setStaleCopy(false);
+    try {
+      await addLanguage(set.uuid, set.version, next);
+      setLocale(next);
+      await load();
+      setTab("wording");
+    } catch (error) {
+      refused(error);
+    }
+  };
+
+  const saveThisStructure = async () => {
+    setMessage(undefined);
+    setStaleCopy(false);
+    let parsed;
+    try {
+      parsed = JSON.parse(structureText);
+    } catch (e) {
+      setMessage("The structure is not valid JSON");
+      return;
+    }
+    try {
+      const updated = await saveStructure(set.uuid, set.version, parsed);
+      setSet(updated);
+      setStructureText(formatted(updated.structure));
+    } catch (error) {
+      refused(error);
+    }
+  };
+
   if (!set) {
     return (
       <Box sx={{ p: 2 }}>
@@ -144,6 +185,9 @@ const ConsentNoticeTemplateEditor = () => {
   const english = contentOf(set, "en");
   const saved = contentOf(set, locale);
   const isEnglish = locale === "en";
+  const notAdded = localeChoices.filter(
+    ({ id }) => !set.languages.some((l) => l.locale === id),
+  );
 
   return (
     <Box sx={{ p: 2 }}>
@@ -169,78 +213,140 @@ const ConsentNoticeTemplateEditor = () => {
           {staleCopy && " Reloading loses what you typed."}
         </Alert>
       )}
-      <TextField
-        select
-        label="Language"
-        value={locale}
-        onChange={(e) => pickLanguage(e.target.value)}
-        slotProps={{
-          select: { native: true },
-          htmlInput: { "aria-label": "Language" },
-        }}
-        sx={{ mb: 2, minWidth: 200 }}
-      >
-        {set.languages.map((l) => (
-          <option key={l.locale} value={l.locale}>
-            {LOCALE_NAMES[l.locale] || l.locale}
-          </option>
-        ))}
-      </TextField>
-      <TableContainer component={Paper}>
-        <Table size="small">
-          <TableHead>
-            <TableRow>
-              <TableCell>Item</TableCell>
-              {!isEnglish && <TableCell>English</TableCell>}
-              <TableCell>{LOCALE_NAMES[locale] || locale}</TableCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {keys.map((key) => {
-              const missing = isBlank(saved[key]);
-              const shown = key in edits ? edits[key] : saved[key] || "";
-              return (
-                <TableRow
-                  key={key}
-                  data-key={key}
-                  data-missing={missing ? "true" : "false"}
-                >
-                  <TableCell>{key}</TableCell>
-                  {!isEnglish && <TableCell>{english[key] || ""}</TableCell>}
-                  <TableCell>
-                    <TextField
-                      size="small"
-                      fullWidth
-                      multiline
-                      value={shown}
-                      onChange={(e) =>
-                        setEdits({ ...edits, [key]: e.target.value })
-                      }
-                    />
-                    {missing && (
-                      <Chip
-                        size="small"
-                        color="warning"
-                        label="Missing"
-                        sx={{ ml: 1 }}
-                      />
-                    )}
-                  </TableCell>
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
-      </TableContainer>
-      <Box sx={{ mt: 2 }}>
+      <Box sx={{ mb: 2 }}>
         <Button
-          variant="contained"
-          onClick={saveThisLanguage}
-          disabled={!dirty}
+          variant={tab === "wording" ? "contained" : "text"}
+          onClick={() => setTab("wording")}
         >
-          Save language
+          Wording
+        </Button>
+        <Button
+          variant={tab === "structure" ? "contained" : "text"}
+          onClick={() => setTab("structure")}
+        >
+          Structure
         </Button>
       </Box>
+      {tab === "structure" ? (
+        <Box>
+          <TextField
+            multiline
+            fullWidth
+            minRows={12}
+            value={structureText}
+            onChange={(e) => setStructureText(e.target.value)}
+            slotProps={{
+              htmlInput: {
+                "aria-label": "Structure",
+                style: { fontFamily: "monospace" },
+              },
+            }}
+          />
+          <Button
+            variant="contained"
+            sx={{ mt: 2 }}
+            onClick={saveThisStructure}
+            disabled={!structureDirty}
+          >
+            Save structure
+          </Button>
+        </Box>
+      ) : (
+        <>
+          <TextField
+            select
+            label="Language"
+            value={locale}
+            onChange={(e) => pickLanguage(e.target.value)}
+            slotProps={{
+              select: { native: true },
+              htmlInput: { "aria-label": "Language" },
+            }}
+            sx={{ mb: 2, minWidth: 200 }}
+          >
+            {set.languages.map((l) => (
+              <option key={l.locale} value={l.locale}>
+                {LOCALE_NAMES[l.locale] || l.locale}
+              </option>
+            ))}
+          </TextField>
+          <TextField
+            select
+            label="Add language"
+            value=""
+            onChange={(e) => addThisLanguage(e.target.value)}
+            slotProps={{
+              select: { native: true },
+              htmlInput: { "aria-label": "Add language" },
+            }}
+            sx={{ mb: 2, ml: 2, minWidth: 200 }}
+          >
+            <option value="">Add language</option>
+            {notAdded.map(({ id, name }) => (
+              <option key={id} value={id}>
+                {name}
+              </option>
+            ))}
+          </TextField>
+          <TableContainer component={Paper}>
+            <Table size="small">
+              <TableHead>
+                <TableRow>
+                  <TableCell>Item</TableCell>
+                  {!isEnglish && <TableCell>English</TableCell>}
+                  <TableCell>{LOCALE_NAMES[locale] || locale}</TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {keys.map((key) => {
+                  const missing = isBlank(saved[key]);
+                  const shown = key in edits ? edits[key] : saved[key] || "";
+                  return (
+                    <TableRow
+                      key={key}
+                      data-key={key}
+                      data-missing={missing ? "true" : "false"}
+                    >
+                      <TableCell>{key}</TableCell>
+                      {!isEnglish && (
+                        <TableCell>{english[key] || ""}</TableCell>
+                      )}
+                      <TableCell>
+                        <TextField
+                          size="small"
+                          fullWidth
+                          multiline
+                          value={shown}
+                          onChange={(e) =>
+                            setEdits({ ...edits, [key]: e.target.value })
+                          }
+                        />
+                        {missing && (
+                          <Chip
+                            size="small"
+                            color="warning"
+                            label="Missing"
+                            sx={{ ml: 1 }}
+                          />
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          </TableContainer>
+          <Box sx={{ mt: 2 }}>
+            <Button
+              variant="contained"
+              onClick={saveThisLanguage}
+              disabled={!dirty}
+            >
+              Save language
+            </Button>
+          </Box>
+        </>
+      )}
     </Box>
   );
 };

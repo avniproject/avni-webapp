@@ -293,3 +293,113 @@ describe("ConsentNoticeTemplateEditor: one language beside the English", () => {
     assert.include(text(), "Admin inside an organisation can't do this");
   });
 });
+
+const addPicker = () =>
+  container.querySelector('select[aria-label="Add language"]');
+const structureBox = () =>
+  container.querySelector("textarea[aria-label='Structure']");
+
+describe("ConsentNoticeTemplateEditor: add a language, edit the structure", () => {
+  it("offers only languages the set does not have", async () => {
+    respond();
+    await open();
+    const offered = [...addPicker().querySelectorAll("option")]
+      .map((o) => o.textContent)
+      .filter((t) => t !== "Add language");
+    assert.equal(offered.length, 13);
+    assert.notInclude(offered, "English");
+    assert.notInclude(offered, "Hindi");
+    assert.include(offered, "Marathi");
+  });
+
+  it("adds a language and opens it with every item missing", async () => {
+    const withMarathi = {
+      ...makeDraft(),
+      version: 4,
+      languages: [
+        ...makeDraft().languages,
+        { uuid: "l-mr", locale: "mr_IN", content: {} },
+      ],
+    };
+    respond({
+      "PUT /web/consentTemplateSet/set-1/language/mr_IN?version=3": {
+        locale: "mr_IN",
+        content: {},
+        templateSetVersion: 4,
+      },
+    });
+    await open();
+    httpClient.fetchJson.mockImplementation(async (url, options = {}) => {
+      if (options.method === "PUT")
+        return {
+          json: { locale: "mr_IN", content: {}, templateSetVersion: 4 },
+        };
+      return { json: withMarathi };
+    });
+    await choose(addPicker(), "mr_IN");
+    const put = sentCalls()[0];
+    assert.equal(
+      put[0],
+      "/web/consentTemplateSet/set-1/language/mr_IN?version=3",
+    );
+    assert.equal(put[1].body, "{}");
+    assert.equal(languagePicker().value, "mr_IN");
+    ["categories.SCREENING", "rights.ACCESS", "notice.title"].forEach((key) =>
+      assert.equal(row(key).getAttribute("data-missing"), "true"),
+    );
+  });
+
+  it("shows the structure as JSON and saves it with the version", async () => {
+    const edited = {
+      ...makeDraft().structure,
+      rights: {
+        ACCESS: {},
+        ERASURE: { deprecatedIn: "notice.v2", replacedBy: "ACCESS" },
+      },
+    };
+    respond({
+      "PUT /web/consentTemplateSet/set-1/structure?version=3": () => ({
+        ...makeDraft(),
+        version: 4,
+        structure: edited,
+      }),
+    });
+    await open();
+    await click(button("Structure"));
+    assert.equal(
+      structureBox().value,
+      JSON.stringify(makeDraft().structure, null, 2),
+    );
+    await typeInto(structureBox(), JSON.stringify(edited));
+    await click(button("Save structure"));
+    const [url, options] = sentCalls()[0];
+    assert.equal(url, "/web/consentTemplateSet/set-1/structure?version=3");
+    assert.deepEqual(JSON.parse(options.body), edited);
+    assert.equal(structureBox().value, JSON.stringify(edited, null, 2));
+  });
+
+  it("refuses structure text that is not JSON without sending it", async () => {
+    respond();
+    await open();
+    await click(button("Structure"));
+    await typeInto(structureBox(), "{ not json");
+    await click(button("Save structure"));
+    assert.include(text(), "The structure is not valid JSON");
+    assert.equal(sentCalls().length, 0);
+  });
+
+  it("shows the server's structure refusal", async () => {
+    const refusal =
+      "The structure can't be saved: rights.ERASURE is replaced by X, which is not in rights";
+    respond({
+      "PUT /web/consentTemplateSet/set-1/structure?version=3": {
+        reject: { status: 400, message: refusal },
+      },
+    });
+    await open();
+    await click(button("Structure"));
+    await typeInto(structureBox(), JSON.stringify({ rights: {} }));
+    await click(button("Save structure"));
+    assert.include(text(), refusal);
+  });
+});
