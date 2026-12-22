@@ -1,12 +1,13 @@
 import { FormLabel } from "@mui/material";
 import { useState, useEffect } from "react";
-import _, { isEmpty } from "lodash";
+import _, { isEmpty, omit } from "lodash";
 import { BooleanStatusInShow } from "../../common/components/BooleanStatusInShow";
 import { httpClient as http } from "../../common/utils/httpClient";
 import { ConceptSyncAttributesShow } from "./ConceptSyncAttributeShow";
 import { ShowLabelValue } from "../../formDesigner/common/ShowLabelValue";
 import { TextFormatFieldInShow } from "../../common/components/TextFormatFieldInShow";
 import Types, { SubjectTypeType } from "./Types";
+import { CONSENT_SETTING_KEYS } from "./ConsentSwitchApi";
 
 export const AdvancedSettingShow = ({ locationTypes, subjectType }) => {
   const [concept1Name, setConcept1Name] = useState("");
@@ -125,7 +126,10 @@ export const AdvancedSettingShow = ({ locationTypes, subjectType }) => {
           />
         </>
       )}
-      {!isEmpty(subjectType.settings) && (
+      {/* The consent keys do not count, as on the edit page. */}
+      {!isEmpty(
+        omit(subjectType.settings, Object.values(CONSENT_SETTING_KEYS)),
+      ) && (
         <div>
           <BooleanStatusInShow
             status={subjectType.settings.displayRegistrationDetails}
@@ -134,6 +138,22 @@ export const AdvancedSettingShow = ({ locationTypes, subjectType }) => {
           <BooleanStatusInShow
             status={subjectType.settings.displayPlannedEncounters}
             label={"Display Planned Encounters"}
+          />
+        </div>
+      )}
+      {Types.offersConsent(subjectType.type) && (
+        <div>
+          <BooleanStatusInShow
+            status={_.get(subjectType, "settings.consentRequired")}
+            label={"Ask for consent before registration"}
+          />
+          <BooleanStatusInShow
+            status={_.get(subjectType, "settings.minorGuardianAllowed")}
+            label={"Parent or lawful guardian of a minor (under 18)"}
+          />
+          <BooleanStatusInShow
+            status={_.get(subjectType, "settings.disabilityGuardianAllowed")}
+            label={"Lawful guardian of a person with disability"}
           />
         </div>
       )}
