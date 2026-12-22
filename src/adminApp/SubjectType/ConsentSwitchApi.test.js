@@ -100,4 +100,17 @@ describe("consentSwitchRefusalMessage", () => {
     assert.equal(consentSwitchRefusalMessage(new HttpError("", 400)), noReason);
     assert.equal(consentSwitchRefusalMessage(undefined), noReason);
   });
+
+  it("says the server does not support consent yet for a 404 with no reason", () => {
+    const sentence = "This server does not support consent yet. Ask your Avni support team to update it.";
+    assert.equal(consentSwitchRefusalMessage(new HttpError("Not Found", 404)), sentence);
+    assert.equal(consentSwitchRefusalMessage(new HttpError("", 404)), sentence);
+  });
+
+  it("keeps the server's own reason for a 404 when there is one", () => {
+    assert.equal(
+      consentSwitchRefusalMessage(new HttpError("Subject type not found.", 404, { message: "Subject type not found." })),
+      "Subject type not found.",
+    );
+  });
 });

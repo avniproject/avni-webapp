@@ -28,4 +28,10 @@ export const saveConsentSwitch = async (subjectTypeUuid, values) => {
   return json || {};
 };
 
-export const consentSwitchRefusalMessage = (error) => refusalMessage(error, NO_REASON);
+const NOT_SUPPORTED = "This server does not support consent yet. Ask your Avni support team to update it.";
+
+export const consentSwitchRefusalMessage = (error) => {
+  const message = refusalMessage(error, NO_REASON);
+  // A 404 that says nothing means the server has no consent route at all.
+  return message === NO_REASON && error && error.status === 404 ? NOT_SUPPORTED : message;
+};
