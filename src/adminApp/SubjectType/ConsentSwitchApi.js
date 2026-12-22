@@ -30,7 +30,11 @@ export const saveConsentSwitch = async (subjectTypeUuid, values) => {
 
 const NOT_SUPPORTED = "This server does not support consent yet. Ask your Avni support team to update it.";
 
+const UNREACHABLE = "Could not reach the server. Check the connection and try again.";
+
 export const consentSwitchRefusalMessage = (error) => {
+  // An error with no status never got an answer from the server (the browser's "Failed to fetch").
+  if (error && typeof error.status !== "number") return UNREACHABLE;
   const message = refusalMessage(error, NO_REASON);
   // A 404 that says nothing means the server has no consent route at all.
   return message === NO_REASON && error && error.status === 404 ? NOT_SUPPORTED : message;

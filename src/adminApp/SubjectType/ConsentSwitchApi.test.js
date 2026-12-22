@@ -113,4 +113,10 @@ describe("consentSwitchRefusalMessage", () => {
       "Subject type not found.",
     );
   });
+
+  it("gives a plain sentence when the server could not be reached", () => {
+    const sentence = "Could not reach the server. Check the connection and try again.";
+    assert.equal(consentSwitchRefusalMessage(new TypeError("Failed to fetch")), sentence);
+    assert.equal(consentSwitchRefusalMessage(new Error("Network Error")), sentence);
+  });
 });
