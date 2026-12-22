@@ -638,6 +638,33 @@ describe("ConsentNoticePage: publishing", () => {
     );
   });
 
+  it("cannot be cancelled mid-publish, and a failed publish keeps the dialog's contents", async () => {
+    const reply = deferred();
+    const routes = routesFor();
+    routes[PUBLISH] = () => reply.promise;
+    answer(routes);
+    await open();
+    await click(buttonNamed("Publish"));
+    await typeInto(field("Version label"), "2026.9.9");
+    await click(buttonNamed("Confirm"));
+    assert.isTrue(buttonNamed("Cancel").disabled);
+    await click(buttonNamed("Cancel"));
+    assert.isTrue(dialogOpen());
+    await act(async () =>
+      reply.resolve(new HttpError("Version 2026.9.9 is already used", 400)),
+    );
+    assert.isTrue(dialogOpen());
+    assert.include(
+      document.body.textContent,
+      "Nothing has changed since version 2026.1.0",
+    );
+    assert.include(
+      document.body.textContent,
+      "Version 2026.9.9 is already used",
+    );
+    assert.equal(field("Version label").value, "2026.9.9");
+  });
+
   it("without Edit consent notice, Publish is disabled", async () => {
     mockUserInfo = viewer;
     answer(routesFor());

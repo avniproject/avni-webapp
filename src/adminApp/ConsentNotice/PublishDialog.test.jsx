@@ -192,4 +192,19 @@ describe("PublishDialog", () => {
     await render({ changes: wordingOnly(), busy: true });
     assert.isTrue(buttonNamed("Confirm").disabled);
   });
+
+  it("cannot be cancelled or closed while the publish request is in flight", async () => {
+    await render({ changes: wordingOnly(), busy: true });
+    assert.isTrue(buttonNamed("Cancel").disabled);
+    await act(async () =>
+      document.body
+        .querySelector('[role="dialog"]')
+        .dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+        ),
+    );
+    assert.equal(onCancel.mock.calls.length, 0);
+    await render({ changes: wordingOnly(), busy: false });
+    assert.isFalse(buttonNamed("Cancel").disabled);
+  });
 });

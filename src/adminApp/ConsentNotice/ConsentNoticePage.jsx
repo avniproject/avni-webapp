@@ -263,7 +263,9 @@ const ConsentNoticePage = () => {
   // Publishes with the version the draft was read at. Every refusal stays in the dialog, the draft untouched.
   const confirmPublish = (choice) =>
     whileBusy(async () => {
-      setPublishing((prev) => ({ ...prev, error: undefined, stale: false }));
+      setPublishing((prev) =>
+        prev ? { ...prev, error: undefined, stale: false } : prev,
+      );
       try {
         await publishVersion(notice.uuid, {
           ...choice,
@@ -272,11 +274,15 @@ const ConsentNoticePage = () => {
         setPublishing(undefined);
         await load();
       } catch (error) {
-        setPublishing((prev) => ({
-          ...prev,
-          error: refusalMessage(error),
-          stale: isStaleCopyRefusal(error),
-        }));
+        setPublishing((prev) =>
+          prev
+            ? {
+                ...prev,
+                error: refusalMessage(error),
+                stale: isStaleCopyRefusal(error),
+              }
+            : prev,
+        );
       }
     });
 

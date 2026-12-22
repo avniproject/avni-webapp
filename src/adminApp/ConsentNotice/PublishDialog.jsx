@@ -84,7 +84,12 @@ const PublishDialog = ({
   );
 
   return (
-    <Dialog open={!!open} onClose={onCancel} fullWidth maxWidth="md">
+    <Dialog
+      open={!!open}
+      onClose={() => !busy && onCancel()}
+      fullWidth
+      maxWidth="md"
+    >
       <DialogTitle>Publish this notice?</DialogTitle>
       <DialogContent>
         <ChangeList changes={changes} changesError={changesError} />
@@ -141,7 +146,9 @@ const PublishDialog = ({
         )}
       </DialogContent>
       <DialogActions>
-        <Button onClick={onCancel}>Cancel</Button>
+        <Button disabled={!!busy} onClick={onCancel}>
+          Cancel
+        </Button>
         <Button
           variant="contained"
           disabled={label.trim() === "" || busy}
