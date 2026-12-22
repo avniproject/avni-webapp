@@ -68,3 +68,27 @@ describe("formMappingUniqueKey", () => {
     assert.equal("st-1et-1", formMappingUniqueKey(FormTypeEntities.Encounter, withBoth));
   });
 });
+
+// avniproject/avni-webapp#1872 - a subject type holds at most one Consent form and one Consent withdrawal form, so the
+// subject type alone is the key, as for a registration form.
+describe("formMappingUniqueKey for consent forms", () => {
+  [FormTypeEntities.Consent, FormTypeEntities.ConsentWithdrawal].forEach((formTypeInfo) => {
+    describe(formTypeInfo.formType, () => {
+      it("keys a consent mapping by its subject type alone", () => {
+        assert.equal(formMappingUniqueKey(formTypeInfo, { subjectTypeUuid: "st-1" }), "st-1");
+        assert.equal(formMappingUniqueKey(formTypeInfo, { subjectTypeUuid: "st-1", programUuid: null, encounterTypeUuid: null }), "st-1");
+      });
+
+      it("gives two subject types different keys, so a form can serve both", () => {
+        assert.notEqual(
+          formMappingUniqueKey(formTypeInfo, { subjectTypeUuid: "st-1" }),
+          formMappingUniqueKey(formTypeInfo, { subjectTypeUuid: "st-2" }),
+        );
+      });
+
+      it("never returns undefined for a consent form", () => {
+        assert.isDefined(formMappingUniqueKey(formTypeInfo, { subjectTypeUuid: "st-1" }));
+      });
+    });
+  });
+});

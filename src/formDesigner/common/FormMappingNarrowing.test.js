@@ -9,6 +9,7 @@ import {
   programLabel,
   programOptions,
   programsForSubjectType,
+  subjectTypeOptions,
   withoutCombinationsAlreadyUsed,
 } from "./FormMappingNarrowing";
 
@@ -412,5 +413,49 @@ describe("FormMappingNarrowing", () => {
         ),
       );
     });
+  });
+});
+
+// avniproject/avni-webapp#1872 - Consent and Consent withdrawal forms.
+describe("FormMappingNarrowing for consent forms", () => {
+  const subjectTypes = [
+    { uuid: "st-person", type: "Person", operationalSubjectTypeName: "Person" },
+    { uuid: "st-individual", type: "Individual", operationalSubjectTypeName: "Shop" },
+    { uuid: "st-group", type: "Group", operationalSubjectTypeName: "SHG" },
+    { uuid: "st-household", type: "Household", operationalSubjectTypeName: "Household" },
+    { uuid: "st-user", type: "User", operationalSubjectTypeName: "Staff" },
+  ];
+
+  [FormTypeEntities.Consent, FormTypeEntities.ConsentWithdrawal].forEach((formTypeInfo) => {
+    it(`hides a subject type already mapped on another row of the same ${formTypeInfo.display} form`, () => {
+      const rows = [{ subjectTypeUuid: "st-1" }, { subjectTypeUuid: "" }];
+      const options = [{ uuid: "st-1" }, { uuid: "st-2" }];
+
+      const offered = withoutCombinationsAlreadyUsed(options, "subjectTypeUuid", rows, 1, formTypeInfo);
+
+      assert.deepEqual(
+        offered.map((option) => option.uuid),
+        ["st-2"],
+      );
+    });
+
+    // Consent can be switched on only for Person and Individual subject types, so a consent form on any other
+    // type could never be used. The server refuses that mapping too (avniproject/avni-server#1145).
+    it(`offers only Person and Individual subject types for a ${formTypeInfo.display} form`, () => {
+      assert.deepEqual(
+        subjectTypeOptions(subjectTypes, formTypeInfo).map((subjectType) => subjectType.uuid),
+        ["st-person", "st-individual"],
+      );
+    });
+  });
+
+  it("leaves the subject type list alone for every other form type", () => {
+    assert.deepEqual(subjectTypeOptions(subjectTypes, FormTypeEntities.IndividualProfile), subjectTypes);
+    assert.deepEqual(subjectTypeOptions(subjectTypes, FormTypeEntities.Approval), subjectTypes);
+  });
+
+  it("copes with the subject types not having loaded yet", () => {
+    assert.deepEqual(subjectTypeOptions(undefined, FormTypeEntities.Consent), []);
+    assert.deepEqual(subjectTypeOptions(undefined, FormTypeEntities.IndividualProfile), []);
   });
 });

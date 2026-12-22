@@ -1,5 +1,6 @@
 import { FormTypeEntities } from "./constants";
 import { formMappingUniqueKey } from "./FormMappingKey";
+import Types from "../../adminApp/SubjectType/Types";
 
 /**
  * Which programmes and visit types a form mapping may point at, given the subject type it is for.
@@ -188,6 +189,17 @@ const branchIsExhausted = (field, optionUuid, row, siblings, referenceData) => {
   if (field === "programUuid") return programmeIsExhausted(siblings, row.subjectTypeUuid, optionUuid, referenceData);
   return hasSiblingAt(siblings, row.subjectTypeUuid, row.programUuid, optionUuid);
 };
+
+/**
+ * The subject types a mapping row may pick. A Consent or Consent withdrawal form is offered only Person and
+ * Individual subject types: consent can be switched on only for those, so the form would never be used anywhere
+ * else, and the server refuses the mapping too (avniproject/avni-server#1145).
+ */
+export function subjectTypeOptions(subjectTypes, formTypeInfo) {
+  const all = subjectTypes || [];
+  if (!FormTypeEntities.isConsentForm(formTypeInfo)) return all;
+  return all.filter((subjectType) => Types.offersConsent(subjectType.type));
+}
 
 export function withoutCombinationsAlreadyUsed(options, field, formMappings, index, formTypeInfo, referenceData = {}) {
   const rows = formMappings || [];

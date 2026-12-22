@@ -12,7 +12,8 @@ import { FormTypeEntities } from "./constants";
  * such a type could never have more than one mapping at all.
  */
 export function formMappingUniqueKey(formTypeInfo, formMap) {
-  if (formTypeInfo === FormTypeEntities.IndividualProfile) {
+  // A subject type holds one Consent form and one Consent withdrawal form, so the subject type is the whole key.
+  if (formTypeInfo === FormTypeEntities.IndividualProfile || FormTypeEntities.isConsentForm(formTypeInfo)) {
     return formMap.subjectTypeUuid;
   }
   if (FormTypeEntities.isForProgramEncounter(formTypeInfo)) {

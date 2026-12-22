@@ -25,6 +25,7 @@ import {
   encounterTypeOptions,
   programLabel,
   programOptions,
+  subjectTypeOptions,
   withoutCombinationsAlreadyUsed,
 } from "../common/FormMappingNarrowing";
 import { describeDecisionMapping } from "../common/FormMappingDescription";
@@ -150,7 +151,11 @@ const FormSettings = () => {
         // Approval and Rejection attach to all four shapes, so only the subject type is required. The
         // programme and the visit type are legitimately absent on the subject-only shape, and demanding
         // them would make three of the four shapes unsaveable.
-        if (FormTypeEntities.isApprovalDecisionForm(formTypeInfo)) {
+        // A Consent or Consent withdrawal form attaches to a subject type only, so that is all it needs.
+        if (
+          FormTypeEntities.isApprovalDecisionForm(formTypeInfo) ||
+          FormTypeEntities.isConsentForm(formTypeInfo)
+        ) {
           addSubjectTypeErrorIfMissing(errorsList, formMap, index);
         }
         if (existingMappings.includes(uniqueString)) {
@@ -198,15 +203,16 @@ const FormSettings = () => {
           }));
           // The switch is hidden for Approval and Rejection, so anything still set on those mappings is
           // a leftover from before it was hidden, or from the type having been changed. Sending false
-          // clears it rather than letting a meaningless true sit in form_mapping forever.
-          const mappingsToSave = FormTypeEntities.isApprovalDecisionForm(
-            state.formTypeInfo,
-          )
-            ? normalised.map((formMap) => ({
-                ...formMap,
-                enableApproval: false,
-              }))
-            : normalised;
+          // clears it rather than letting a meaningless true sit in form_mapping forever. The same holds
+          // for the two consent forms, which never go through approval (avniproject/avni-server#1143).
+          const mappingsToSave =
+            FormTypeEntities.isApprovalDecisionForm(state.formTypeInfo) ||
+            FormTypeEntities.isConsentForm(state.formTypeInfo)
+              ? normalised.map((formMap) => ({
+                  ...formMap,
+                  enableApproval: false,
+                }))
+              : normalised;
           const response = await http.put(`/web/forms/${state.uuid}/metadata`, {
             name: state.name,
             formType: state.formTypeInfo.formType,
@@ -426,7 +432,7 @@ const FormSettings = () => {
     // and general visit type under it is taken as well - a mapping at the subject type alone leaves the
     // deeper shapes still buildable.
     const subjectTypes = withoutCombinationsAlreadyUsed(
-      state.data.subjectTypes,
+      subjectTypeOptions(state.data.subjectTypes, state.formTypeInfo),
       "subjectTypeUuid",
       state.formMappings,
       index,
@@ -579,6 +585,8 @@ const FormSettings = () => {
   const isApprovalDecisionFormType = FormTypeEntities.isApprovalDecisionForm(
     state.formTypeInfo,
   );
+  // Consent and Consent withdrawal forms never go through approval (avniproject/avni-server#1143).
+  const isConsentFormType = FormTypeEntities.isConsentForm(state.formTypeInfo);
 
   return (
     <Box sx={{ boxShadow: 2, p: 3, bgcolor: "background.paper" }}>
@@ -635,22 +643,24 @@ const FormSettings = () => {
                           {encounterTypesElement(index)}
                         </Grid>
                       )}
-                      {!isTaskFormType && !isApprovalDecisionFormType && (
-                        <Grid size={{ xs: 12, sm: 3 }} sx={{ mt: 5 }}>
-                          <AvniSwitch
-                            checked={state.formMappings[index].enableApproval}
-                            onChange={(event) =>
-                              handleMappingChange(
-                                index,
-                                "enableApproval",
-                                event.target.checked,
-                              )
-                            }
-                            name="Enable Approval"
-                            toolTipKey="APP_DESIGNER_ENABLE_APPROVAL"
-                          />
-                        </Grid>
-                      )}
+                      {!isTaskFormType &&
+                        !isApprovalDecisionFormType &&
+                        !isConsentFormType && (
+                          <Grid size={{ xs: 12, sm: 3 }} sx={{ mt: 5 }}>
+                            <AvniSwitch
+                              checked={state.formMappings[index].enableApproval}
+                              onChange={(event) =>
+                                handleMappingChange(
+                                  index,
+                                  "enableApproval",
+                                  event.target.checked,
+                                )
+                              }
+                              name="Enable Approval"
+                              toolTipKey="APP_DESIGNER_ENABLE_APPROVAL"
+                            />
+                          </Grid>
+                        )}
                       <Grid size={{ xs: 12, sm: 1 }}>
                         <IconButton
                           aria-label="delete"
@@ -681,7 +691,18 @@ const FormSettings = () => {
                   "Could not save the form.",
                 )}
               </li>
-              <CopyToClipboard text={state.errorMsg}>
+              {/* A plain-text body (a stack trace) is copied whole for whoever investigates; a {message}
+                  body is copied as its sentence, never as an object. */}
+              <CopyToClipboard
+                text={
+                  typeof state.errorMsg === "string"
+                    ? state.errorMsg
+                    : messageFromServerErrorBody(
+                        state.errorMsg,
+                        "Could not save the form.",
+                      )
+                }
+              >
                 <button>Copy to clipboard</button>
               </CopyToClipboard>
             </FormControl>
