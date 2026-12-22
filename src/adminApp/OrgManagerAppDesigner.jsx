@@ -36,6 +36,7 @@ import PersonalDataItemCreate from "../formDesigner/components/PersonalDataItems
 import PersonalDataItemEdit from "../formDesigner/components/PersonalDataItems/PersonalDataItemEdit";
 import PersonalDataItemShow from "../formDesigner/components/PersonalDataItems/PersonalDataItemShow";
 import ConsentNoticeList from "./ConsentNotice/ConsentNoticeList";
+import ConsentNoticePage from "./ConsentNotice/ConsentNoticePage";
 import RelationshipTypeCreate from "../formDesigner/components/RelationshipTypes/RelationshipTypeCreate";
 import ChecklistDetails from "../formDesigner/views/ChecklistDetails";
 import RelationshipTypeList from "../formDesigner/components/RelationshipTypes/RelationshipTypeList";
@@ -304,6 +305,10 @@ const OrgManagerAppDesigner = ({ organisation, user, userInfo }) => {
         <Route path="/forms/:id/settings" element={<FormSettings />} />
         <Route path="/forms/:uuid" element={<FormDetails />} />
         <Route path="/calendar/:uuid/grid" element={<CalendarGridView />} />
+        <Route
+          path="/consentNotice/:subjectTypeUuid"
+          element={<ConsentNoticePage />}
+        />
         {UserInfo.hasPrivilege(
           userInfo,
           Privilege.PrivilegeType.EditOrganisationConfiguration,
