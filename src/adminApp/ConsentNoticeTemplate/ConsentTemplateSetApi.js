@@ -41,9 +41,10 @@ export const exportSet = async (uuid, name) => {
 const STATUS_TEXTS = ["Bad Request", "Not Found", "Forbidden", "Internal Server Error", "Unauthorized"];
 const NO_REASON = "The server refused this without a reason. Check the set's wording, then try again.";
 
-export const refusalMessage = (error) => {
+// Other consent screens share this with their own sentence for a refusal that carries no reason.
+export const refusalMessage = (error, fallback = NO_REASON) => {
   const message = error && typeof error.message === "string" ? error.message.trim() : "";
-  return message === "" || STATUS_TEXTS.includes(message) ? NO_REASON : message;
+  return message === "" || STATUS_TEXTS.includes(message) ? fallback : message;
 };
 
 export const isStaleCopyRefusal = (error) =>
