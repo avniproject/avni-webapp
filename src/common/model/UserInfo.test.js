@@ -1,5 +1,6 @@
 import UserInfo from "./UserInfo";
-import { Privilege } from "openchs-models";
+import { Form, Privilege } from "openchs-models";
+import { getPrivilegeType } from "../../adminApp/domain/formMapping";
 import { assert } from "chai";
 
 it("should check for all privileges", function () {
@@ -41,5 +42,32 @@ describe("hasPrivilegeForSubjectType", () => {
   it("returns false when userInfo or subjectTypeUuid is missing", () => {
     assert.equal(UserInfo.hasPrivilegeForSubjectType(null, EditSubject, studentUuid), false);
     assert.equal(UserInfo.hasPrivilegeForSubjectType({ hasAllPrivileges: false, privileges: [] }, EditSubject, null), false);
+  });
+});
+
+// avniproject/avni-webapp#1872 - Consent and Consent withdrawal forms belong to the subject type, so they are edited
+// with Edit subject type, as on the server (FormType.java, avniproject/avni-server#1143). Edit consent notice is
+// for the notice, not the forms.
+describe("hasFormEditPrivilege for consent forms", () => {
+  const { EditSubjectType, EditConsentNotice, EditProgram } = Privilege.PrivilegeType;
+
+  it("lets a user with Edit subject type edit both consent forms", () => {
+    const userInfo = { hasAllPrivileges: false, privileges: [{ privilegeType: EditSubjectType }] };
+    assert.isTrue(UserInfo.hasFormEditPrivilege(userInfo, "Consent"));
+    assert.isTrue(UserInfo.hasFormEditPrivilege(userInfo, "ConsentWithdrawal"));
+  });
+
+  it("refuses a user without Edit subject type, even with Edit consent notice", () => {
+    const userInfo = {
+      hasAllPrivileges: false,
+      privileges: [{ privilegeType: EditConsentNotice }, { privilegeType: EditProgram }],
+    };
+    assert.isFalse(UserInfo.hasFormEditPrivilege(userInfo, "Consent"));
+    assert.isFalse(UserInfo.hasFormEditPrivilege(userInfo, "ConsentWithdrawal"));
+  });
+
+  it("maps both form types to Edit subject type", () => {
+    assert.equal(getPrivilegeType(Form.formTypes.Consent), EditSubjectType);
+    assert.equal(getPrivilegeType(Form.formTypes.ConsentWithdrawal), EditSubjectType);
   });
 });

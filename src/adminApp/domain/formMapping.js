@@ -16,6 +16,8 @@ const privilegeTypes = new Map([
   [Form.formTypes.Task, Privilege.PrivilegeType.EditTaskType],
   [Form.formTypes.Approval, Privilege.PrivilegeType.EditApproval],
   [Form.formTypes.Rejection, Privilege.PrivilegeType.EditRejection],
+  [Form.formTypes.Consent, Privilege.PrivilegeType.EditSubjectType],
+  [Form.formTypes.ConsentWithdrawal, Privilege.PrivilegeType.EditSubjectType],
 ]);
 
 export function getPrivilegeType(formType) {
