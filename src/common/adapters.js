@@ -125,6 +125,9 @@ export const mapSubjectType = (json) => {
   subjectType.syncRegistrationConcept2 = json.syncRegistrationConcept2;
   subjectType.syncRegistrationConcept1Usable = json.syncRegistrationConcept1Usable;
   subjectType.syncRegistrationConcept2Usable = json.syncRegistrationConcept2Usable;
+  // Kept as a string: the shared SubjectType.getSettings() parses one, so storing the object would throw on every
+  // read. Read the keys through getSettings() or getSetting(), never settings.<key> (avniproject/avni-webapp#1872).
+  subjectType.settings = JSON.stringify(json.settings || {});
   return subjectType;
 };
 
