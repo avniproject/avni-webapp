@@ -20,36 +20,10 @@ import { DocumentationContainer } from "../../common/components/DocumentationCon
 import { AvniFormLabel } from "../../common/components/AvniFormLabel";
 import { AvniTextField } from "../../common/components/AvniTextField";
 import ConceptService from "../../common/service/ConceptService";
-
-function MultipleEntitySelect({
-  name,
-  placeholder,
-  selectedEntities,
-  options,
-  onChange,
-  toolTipKey,
-}) {
-  const selectedValues = _.intersectionWith(
-    options,
-    selectedEntities,
-    (a, b) => {
-      return a.value.uuid === b.uuid;
-    },
-  );
-  return (
-    <div style={{ width: 400 }}>
-      <AvniFormLabel label={name} toolTipKey={toolTipKey} position={"top"} />
-      <Select
-        isMulti
-        placeholder={placeholder}
-        value={selectedValues}
-        options={options}
-        onChange={(newValue) => onChange(_.isNil(newValue) ? [] : newValue)}
-        maxMenuHeight={200}
-      />
-    </div>
-  );
-}
+import {
+  MultipleEntitySelect,
+  mapToOptions,
+} from "../../common/components/MultipleEntitySelect";
 
 function SingleSelect({
   name,
@@ -118,10 +92,6 @@ function SingleEntitySelect({
       )}
     </div>
   );
-}
-
-function mapToOptions(entities) {
-  return map(entities, (entity) => ({ label: entity.name, value: entity }));
 }
 
 function isSaveDisabled(filterConfig, filterName) {
