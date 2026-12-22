@@ -13057,10 +13057,10 @@ open@^7.1.0:
     grunt "^1.0.3"
     webpack "^4.13.0"
 
-openchs-models@1.33.90:
-  version "1.33.90"
-  resolved "https://registry.yarnpkg.com/openchs-models/-/openchs-models-1.33.90.tgz#f9fc61d72071ebc5cb41f93e73892eb0d85e379e"
-  integrity sha512-ZvSnFXhDBz/5KkP1soiY2lhAs4idO26umOYktKcZGP0US07eS9D/b0h2vqCKYOhzNiJn9cS4L5+kFrdLdcp75A==
+openchs-models@1.33.92:
+  version "1.33.92"
+  resolved "https://registry.yarnpkg.com/openchs-models/-/openchs-models-1.33.92.tgz#3e3585dbce8e583e07a817a97d26edf749749152"
+  integrity sha512-9ALT1fdHs/I0IWYwck/2UcMx+31PfPWWKNmvg8KkZ9/uSTZJJhPGENfQMwlsuT/zOqe/HtzAXSsLjaLJyNNYgg==
   dependencies:
     uuid "^9.0.1"
 
