@@ -32,6 +32,9 @@ import RelationshipEdit from "../formDesigner/components/Relationships/Relations
 import RelationshipShow from "../formDesigner/components/Relationships/RelationshipShow";
 import RelationshipCreate from "../formDesigner/components/Relationships/RelationshipCreate";
 import PersonalDataItems from "../formDesigner/components/PersonalDataItems/PersonalDataItems";
+import PersonalDataItemCreate from "../formDesigner/components/PersonalDataItems/PersonalDataItemCreate";
+import PersonalDataItemEdit from "../formDesigner/components/PersonalDataItems/PersonalDataItemEdit";
+import PersonalDataItemShow from "../formDesigner/components/PersonalDataItems/PersonalDataItemShow";
 import RelationshipTypeCreate from "../formDesigner/components/RelationshipTypes/RelationshipTypeCreate";
 import ChecklistDetails from "../formDesigner/views/ChecklistDetails";
 import RelationshipTypeList from "../formDesigner/components/RelationshipTypes/RelationshipTypeList";
@@ -190,6 +193,9 @@ const OrgManagerAppDesigner = ({ organisation, user, userInfo }) => {
         name="personalDataItem"
         options={{ label: "Personal Data Items" }}
         list={PersonalDataItems}
+        create={PersonalDataItemCreate}
+        edit={PersonalDataItemEdit}
+        show={PersonalDataItemShow}
       />
       <Resource
         name="relationshiptype"
