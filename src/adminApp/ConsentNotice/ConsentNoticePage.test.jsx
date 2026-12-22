@@ -18,6 +18,7 @@ import {
   sent,
   summaryOf,
   tabNamed,
+  typeInto,
   viewer,
 } from "./pageTestKit";
 
@@ -248,5 +249,223 @@ describe("ConsentNoticePage: tabs, the first draft and read-only", () => {
     assert.include(text(), "Household");
     assert.include(text(), "No notice yet");
     assert.isUndefined(buttonNamed("Save"));
+  });
+});
+
+describe("ConsentNoticePage: saving the whole notice", () => {
+  const PUT = "PUT /web/consentNoticeVersion/v2";
+  const savedReply = (body) => ({
+    ...body,
+    version: body.version + 1,
+    warnings: [],
+  });
+  const purposeBox = (uuid) =>
+    container.querySelector(`[data-purpose="${uuid}"]`);
+
+  it("sends every purpose, recipient and field, with the version it was read at", async () => {
+    const routes = routesFor();
+    routes[PUT] = savedReply;
+    answer(routes);
+    await open();
+    assert.isTrue(buttonNamed("Save").disabled);
+    await typeInto(field("Purpose 1 name"), "Screening");
+    await click(buttonNamed("Save"));
+    const { warnings, ...whole } = draft();
+    assert.deepEqual(sent(), [
+      {
+        method: "PUT",
+        url: "/web/consentNoticeVersion/v2",
+        body: {
+          ...whole,
+          purposes: [{ ...whole.purposes[0], name: "Screening" }],
+        },
+      },
+    ]);
+  });
+
+  it("keeps the saved notice, so the next save sends the new version", async () => {
+    const routes = routesFor();
+    routes[PUT] = savedReply;
+    answer(routes);
+    await open();
+    await typeInto(field("Purpose 1 name"), "Screening");
+    await click(buttonNamed("Save"));
+    assert.isTrue(buttonNamed("Save").disabled);
+    await typeInto(field("Purpose 1 name"), "Screening again");
+    await click(buttonNamed("Save"));
+    assert.deepEqual(
+      sent().map((call) => call.body.version),
+      [3, 4],
+    );
+  });
+
+  it("saves once on a double click", async () => {
+    const reply = deferred();
+    const routes = routesFor();
+    routes[PUT] = () => reply.promise;
+    answer(routes);
+    await open();
+    await typeInto(field("Purpose 1 name"), "Screening");
+    await click(buttonNamed("Save"));
+    await click(buttonNamed("Save"));
+    await act(async () => reply.resolve(savedReply({ ...draft(), name: "x" })));
+    assert.equal(sent().length, 1);
+  });
+
+  it("disables Publish while there are unsaved edits", async () => {
+    answer(routesFor());
+    await open();
+    assert.isFalse(buttonNamed("Publish").disabled);
+    await typeInto(field("Purpose 1 name"), "Screening");
+    assert.isTrue(buttonNamed("Publish").disabled);
+    assert.include(text(), "Save before publishing");
+  });
+
+  it("shows each problem of a refused save next to the item it is about, and keeps the edits", async () => {
+    const routes = routesFor();
+    routes[PUT] = new HttpError(
+      'The notice can\'t be saved: Purpose "Screening and early detection": the detail is longer than 160 characters; Reply days must be from 1 to 90',
+      400,
+      {
+        message: "The notice can't be saved",
+        problems: [
+          {
+            elementType: "purpose",
+            elementUuid: "p1",
+            field: "detail",
+            message: "The detail is longer than 160 characters",
+          },
+          {
+            elementType: "recipient",
+            elementUuid: "r1",
+            field: "names",
+            message: "Name the recipient",
+          },
+          {
+            elementType: "notice",
+            elementUuid: null,
+            field: "replyDays",
+            message: "Reply days must be from 1 to 90",
+          },
+          {
+            elementType: "notice",
+            elementUuid: null,
+            field: "headingCode",
+            message: "Heading isn't in Avni's wording set",
+          },
+        ],
+      },
+    );
+    answer(routes);
+    await open();
+    await typeInto(field("Purpose 1 name"), "Screening");
+    await click(buttonNamed("Save"));
+    assert.include(
+      purposeBox("p1").textContent,
+      "The detail is longer than 160 characters",
+    );
+    assert.include(
+      container.querySelector('[data-recipient="r1"]').textContent,
+      "Name the recipient",
+    );
+    assert.include(
+      container.querySelector('[data-notice-field="replyDays"]').textContent,
+      "Reply days must be from 1 to 90",
+    );
+    assert.include(
+      container.querySelector('[data-notice-field="other"]').textContent,
+      "Heading isn't in Avni's wording set",
+    );
+    assert.include(
+      text(),
+      "The notice wasn't saved. Each problem is shown next to its item.",
+    );
+    assert.equal(field("Purpose 1 name").value, "Screening");
+    assert.isFalse(buttonNamed("Save").disabled);
+  });
+
+  it("shows any other refusal at the top", async () => {
+    const routes = routesFor();
+    routes[PUT] = new HttpError(
+      "Version 2026.1.0 is published and can't be changed. Clone it to make a new draft",
+      400,
+      {
+        message:
+          "Version 2026.1.0 is published and can't be changed. Clone it to make a new draft",
+      },
+    );
+    answer(routes);
+    await open();
+    await typeInto(field("Purpose 1 name"), "Screening");
+    await click(buttonNamed("Save"));
+    assert.include(
+      text(),
+      "Version 2026.1.0 is published and can't be changed. Clone it to make a new draft",
+    );
+  });
+
+  it("offers Reload when someone else changed the notice, and reloading drops the edits", async () => {
+    const routes = routesFor();
+    routes[PUT] = new HttpError(
+      "This notice was changed by someone else since you opened it. Reload it and make your change again",
+      400,
+    );
+    answer(routes);
+    await open();
+    await typeInto(field("Purpose 1 name"), "Screening");
+    await click(buttonNamed("Save"));
+    assert.include(
+      text(),
+      "This notice was changed by someone else since you opened it",
+    );
+    assert.include(text(), "Reloading loses what you typed.");
+    routes["GET /web/consentNoticeVersion/v2"] = draft({
+      version: 5,
+      purposes: [{ ...draft().purposes[0], name: "Their name" }],
+    });
+    await click(buttonNamed("Reload"));
+    assert.equal(field("Purpose 1 name").value, "Their name");
+    assert.isTrue(buttonNamed("Save").disabled);
+  });
+
+  it("shows the server's retired-code warnings as warnings, not errors", async () => {
+    answer(
+      routesFor({
+        trees: {
+          v2: draft({
+            warnings: [
+              {
+                elementType: "purpose",
+                elementUuid: "p1",
+                field: "tagCodes",
+                code: "OLD_TAG",
+                replacedBy: "PHOTOS_TAKEN",
+                message:
+                  'Purpose "Screening and early detection": "Old tag" is retired; use "Photos are taken" instead',
+              },
+            ],
+          }),
+        },
+      }),
+    );
+    await open();
+    const warning = [
+      ...container.querySelectorAll(".MuiAlert-standardWarning"),
+    ].find((alert) => alert.textContent.includes('"Old tag" is retired'));
+    assert.isOk(warning);
+    assert.isEmpty([...container.querySelectorAll(".MuiAlert-standardError")]);
+  });
+
+  it("asks before leaving with unsaved edits", async () => {
+    answer(routesFor());
+    await open();
+    await typeInto(field("Purpose 1 name"), "Screening");
+    window.confirm = jest.fn(() => false);
+    await click(buttonNamed("Back to the list"));
+    assert.deepEqual(window.confirm.mock.calls, [["Discard unsaved changes?"]]);
+    assert.isEmpty(mockNavigate.mock.calls);
+    window.confirm = jest.fn(() => true);
+    await click(buttonNamed("Back to the list"));
+    assert.deepEqual(mockNavigate.mock.calls, [["/appdesigner/consentNotice"]]);
   });
 });

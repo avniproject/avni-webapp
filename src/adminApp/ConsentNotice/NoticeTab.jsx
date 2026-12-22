@@ -9,7 +9,7 @@ import {
   Typography,
 } from "@mui/material";
 import { default as UUID } from "uuid";
-import PurposeRow from "./PurposeRow";
+import PurposeRow, { ProblemLines } from "./PurposeRow";
 import RecipientRow from "./RecipientRow";
 import { choicesFor, listOf, shownLabel } from "./noticeOptions";
 import { purposeTitle } from "./publishChecks";
@@ -25,6 +25,47 @@ const LISTS = [
   "withdrawalEffects",
 ];
 const EMPTY = [];
+
+// Where a notice-level problem from a refused save is shown, by the field the server names.
+const NOTICE_FIELD_PLACES = {
+  retentionCount: "retention",
+  retentionUnit: "retention",
+  retentionTrigger: "retention",
+  withdrawalChannels: "withdrawalChannels",
+  withdrawalEffect: "withdrawalEffect",
+  replyDays: "replyDays",
+};
+
+// Problems by the purpose or recipient they name; notice-level ones by the place they are shown, and any naming an
+// item not on the screen with the notice-level ones under "other", so none is lost.
+const placeProblems = (problems, notice) => {
+  const byElement = {};
+  const byPlace = {};
+  const onScreen = new Set(
+    [...(notice.purposes || []), ...(notice.recipients || [])].map(
+      (element) => element.uuid,
+    ),
+  );
+  (problems || []).forEach((problem) => {
+    if (problem.elementUuid && onScreen.has(problem.elementUuid)) {
+      (byElement[problem.elementUuid] =
+        byElement[problem.elementUuid] || []).push(problem);
+      return;
+    }
+    const place =
+      (problem.elementType === "notice" &&
+        NOTICE_FIELD_PLACES[problem.field]) ||
+      "other";
+    (byPlace[place] = byPlace[place] || []).push(problem);
+  });
+  return { byElement, byPlace };
+};
+
+const NoticeProblems = ({ place, placed }) => (
+  <Box data-notice-field={place}>
+    <ProblemLines problems={placed.byPlace[place]} />
+  </Box>
+);
 
 const wholeNumberOrNull = (text) => (text === "" ? null : Number(text));
 const replyDaysOutOfRange = (days) =>
@@ -86,6 +127,7 @@ const NoticeTab = ({
   offered,
   orgDataItems,
   readOnly,
+  problems = EMPTY,
   onChange,
 }) => {
   const lists = useMemo(
@@ -162,6 +204,10 @@ const NoticeTab = ({
       })),
     [purposes],
   );
+  const placed = useMemo(
+    () => placeProblems(problems, notice || {}),
+    [problems, notice],
+  );
   if (!notice || !options) return null;
 
   const chosenChannels = notice.withdrawalChannels || [];
@@ -181,6 +227,7 @@ const NoticeTab = ({
 
   return (
     <Box>
+      <NoticeProblems place="other" placed={placed} />
       <Typography variant="h6">Purposes</Typography>
       {purposes.map((purpose, index) => (
         <PurposeRow
@@ -191,7 +238,7 @@ const NoticeTab = ({
           offered={offered}
           orgDataItems={orgDataItems}
           readOnly={readOnly}
-          problems={EMPTY}
+          problems={placed.byElement[purpose.uuid] || EMPTY}
           onChange={changePurpose}
           onRemove={removePurpose}
         />
@@ -221,7 +268,7 @@ const NoticeTab = ({
           recipientTypes={lists.recipientTypes}
           purposeOptions={purposeOptions}
           readOnly={readOnly}
-          problems={EMPTY}
+          problems={placed.byElement[recipient.uuid] || EMPTY}
           onChange={changeRecipient}
           onRemove={removeRecipient}
         />
@@ -273,6 +320,8 @@ const NoticeTab = ({
         />
       </Box>
 
+      <NoticeProblems place="retention" placed={placed} />
+
       <Typography variant="h6">How someone can withdraw</Typography>
       <FormGroup sx={{ mb: 2 }}>
         {channels.map((channel) => {
@@ -297,6 +346,7 @@ const NoticeTab = ({
           );
         })}
       </FormGroup>
+      <NoticeProblems place="withdrawalChannels" placed={placed} />
       <Box sx={{ display: "flex", flexWrap: "wrap", gap: 2, mb: 3 }}>
         <SingleChoice
           label="When someone withdraws"
@@ -326,6 +376,8 @@ const NoticeTab = ({
           }}
         />
       </Box>
+      <NoticeProblems place="withdrawalEffect" placed={placed} />
+      <NoticeProblems place="replyDays" placed={placed} />
     </Box>
   );
 };

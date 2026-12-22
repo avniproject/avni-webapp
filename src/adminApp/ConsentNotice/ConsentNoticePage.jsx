@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { isEqual } from "lodash";
 import { useNavigate, useParams } from "react-router-dom";
 import { useSelector } from "react-redux";
 import { Title } from "react-admin";
@@ -21,14 +22,20 @@ import {
   getOptions,
   getVersion,
   isDraftExistsRefusal,
+  isStaleCopyRefusal,
   listOrgDataItems,
   listVersions,
+  problemsOf,
   refusalMessage,
+  saveVersion,
 } from "./ConsentNoticeApi";
 import { linkOptions } from "./linkOptions";
 import NoticeTab from "./NoticeTab";
 
 export const LIST_PATH = "/appdesigner/consentNotice";
+const NOT_SAVED =
+  "The notice wasn't saved. Each problem is shown next to its item.";
+const DISCARD = "Discard unsaved changes?";
 const STATUS_NAMES = { draft: "Draft", live: "Live", superseded: "Replaced" };
 
 // The version the page opens: the draft when there is one, else the live version, else none.
@@ -53,6 +60,8 @@ const ConsentNoticePage = () => {
   const [options, setOptions] = useState();
   const [domain, setDomain] = useState("");
   const [message, setMessage] = useState();
+  const [staleCopy, setStaleCopy] = useState(false);
+  const [problems, setProblems] = useState([]);
   const [busy, setBusy] = useState(false);
 
   // Runs a request with the buttons that send it disabled, so a double click sends once.
@@ -66,9 +75,12 @@ const ConsentNoticePage = () => {
     }
   };
 
+  // The server's copy, and the working copy the tab edits; they differ while there are unsaved edits.
   const showVersion = useCallback((tree) => {
     setNotice(tree);
     setEdited(tree);
+    setProblems([]);
+    setStaleCopy(false);
   }, []);
 
   // Everything for one subject type. isStale is true once the page has moved to another subject type or closed,
@@ -132,6 +144,51 @@ const ConsentNoticePage = () => {
   const hasDraft =
     !!versions && versions.some((version) => version.status === "draft");
   const readOnly = !canEdit || !isDraft;
+  const dirty = !!notice && !!edited && !isEqual(notice, edited);
+
+  // A browser close or reload with unsaved edits asks first, as leaving by the Back button does.
+  useEffect(() => {
+    if (!dirty) return undefined;
+    const warn = (event) => {
+      event.preventDefault();
+      event.returnValue = DISCARD;
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+
+  const clearMessages = () => {
+    setMessage(undefined);
+    setStaleCopy(false);
+    setProblems([]);
+  };
+
+  // A refusal naming items is shown item by item; any other at the top. A stale copy offers Reload.
+  const refused = (error) => {
+    const itemProblems = problemsOf(error);
+    setProblems(itemProblems);
+    setStaleCopy(isStaleCopyRefusal(error));
+    setMessage(itemProblems.length > 0 ? NOT_SAVED : refusalMessage(error));
+  };
+
+  // The whole notice, every purpose, recipient and field, with the version it was read at. warnings are the
+  // server's answer, not part of the notice.
+  const save = () =>
+    whileBusy(async () => {
+      clearMessages();
+      const { warnings, ...whole } = edited;
+      try {
+        showVersion(await saveVersion(notice.uuid, whole));
+      } catch (error) {
+        refused(error);
+      }
+    });
+
+  const reload = () =>
+    whileBusy(async () => {
+      clearMessages();
+      await load();
+    });
 
   const start = () =>
     whileBusy(async () => {
@@ -147,7 +204,10 @@ const ConsentNoticePage = () => {
       }
     });
 
-  const back = () => navigate(LIST_PATH);
+  const back = () => {
+    if (dirty && !window.confirm(DISCARD)) return;
+    navigate(LIST_PATH);
+  };
 
   return (
     <Box sx={{ p: 2 }}>
@@ -177,8 +237,22 @@ const ConsentNoticePage = () => {
         </Alert>
       )}
       {message && (
-        <Alert severity="error" sx={{ mb: 2 }}>
+        <Alert
+          severity="error"
+          sx={{ mb: 2 }}
+          action={
+            staleCopy ? <Button onClick={reload}>Reload</Button> : undefined
+          }
+        >
           {message}
+          {staleCopy && " Reloading loses what you typed."}
+        </Alert>
+      )}
+      {notice && (notice.warnings || []).length > 0 && (
+        <Alert severity="warning" sx={{ mb: 2 }}>
+          {notice.warnings.map((warning, index) => (
+            <div key={index}>{warning.message}</div>
+          ))}
         </Alert>
       )}
       {versions && !notice && (
@@ -224,14 +298,23 @@ const ConsentNoticePage = () => {
               <>
                 <Button
                   variant="contained"
-                  disabled={readOnly || busy}
+                  onClick={save}
+                  disabled={readOnly || !dirty || busy}
                   sx={{ mr: 1 }}
                 >
                   Save
                 </Button>
-                <Button variant="contained" disabled={readOnly || busy}>
+                <Button
+                  variant="contained"
+                  disabled={readOnly || dirty || busy}
+                >
                   Publish
                 </Button>
+                {!readOnly && dirty && (
+                  <Typography component="span" sx={{ ml: 1 }}>
+                    Save before publishing
+                  </Typography>
+                )}
               </>
             )}
             {!isDraft && !hasDraft && (
@@ -254,6 +337,7 @@ const ConsentNoticePage = () => {
             offered={offered}
             orgDataItems={orgDataItems}
             readOnly={readOnly}
+            problems={problems}
             onChange={setEdited}
           />
         </>
