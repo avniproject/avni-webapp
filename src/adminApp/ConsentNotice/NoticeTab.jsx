@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useState } from "react";
 import {
   Box,
   Button,
@@ -67,6 +67,7 @@ const NoticeProblems = ({ place, placed }) => (
   </Box>
 );
 
+const validRetention = (text) => /^[1-9][0-9]*$/.test(text);
 const wholeNumberOrNull = (text) => (text === "" ? null : Number(text));
 const replyDaysOutOfRange = (days) =>
   days != null && (!Number.isInteger(days) || days < 1 || days > 90);
@@ -130,6 +131,8 @@ const NoticeTab = ({
   problems = EMPTY,
   onChange,
 }) => {
+  // What was typed in "Keep for" when it is not a whole number of 1 or more; the notice holds no count then.
+  const [badRetention, setBadRetention] = useState();
   const lists = useMemo(
     () =>
       Object.fromEntries(LISTS.map((name) => [name, listOf(options, name)])),
@@ -291,11 +294,28 @@ const NoticeTab = ({
         <TextField
           label="Keep for"
           type="number"
-          value={notice.retentionCount == null ? "" : notice.retentionCount}
-          disabled={readOnly}
-          onChange={(e) =>
-            setField({ retentionCount: wholeNumberOrNull(e.target.value) })
+          value={
+            badRetention !== undefined
+              ? badRetention
+              : notice.retentionCount == null
+                ? ""
+                : notice.retentionCount
           }
+          disabled={readOnly}
+          error={badRetention !== undefined}
+          helperText={
+            badRetention !== undefined
+              ? "Keep for must be a whole number of 1 or more"
+              : undefined
+          }
+          onChange={(e) => {
+            const text = e.target.value;
+            const bad = text !== "" && !validRetention(text);
+            setBadRetention(bad ? text : undefined);
+            setField({
+              retentionCount: bad ? null : wholeNumberOrNull(text),
+            });
+          }}
           slotProps={{
             htmlInput: { "aria-label": "Keep for", min: 1, step: 1 },
           }}

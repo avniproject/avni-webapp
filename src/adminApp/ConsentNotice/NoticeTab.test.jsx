@@ -195,6 +195,22 @@ describe("NoticeTab", () => {
     assert.strictEqual(latest.replyDays, 90);
   });
 
+  ["0", "-3", "1.5"].forEach((typed) =>
+    it(`refuses ${typed} as a retention count, shows why by the field, and sends no such number`, async () => {
+      await open();
+      await typeInto(field("Keep for"), typed);
+      assert.isNull(latest.retentionCount);
+      assert.equal(field("Keep for").value, typed);
+      assert.include(
+        container.textContent,
+        "Keep for must be a whole number of 1 or more",
+      );
+      await typeInto(field("Keep for"), "2");
+      assert.strictEqual(latest.retentionCount, 2);
+      assert.notInclude(container.textContent, "must be a whole number of 1");
+    }),
+  );
+
   it("keeps retention a whole number of the chosen unit", async () => {
     await open();
     await typeInto(field("Keep for"), "18");
