@@ -35,6 +35,12 @@ const purposeBlockers = (purpose, index, { offered, orgDataItems }) => {
   return found;
 };
 
+// Whether a recipient's type needs a name is not in the options Avni returns, so only the purpose is checked here.
+const recipientBlockers = (recipient, index) =>
+  isEmptyList(recipient.purposeUuids)
+    ? [{ kind: "recipient", itemUuid: recipient.uuid, message: `Recipient ${index + 1} needs at least one purpose` }]
+    : [];
+
 const contactBlockers = (contact) => {
   if (!contact || CONTACT_FIELDS.every(({ field }) => isBlank(contact[field])))
     return [{ kind: "contact", message: "The data protection contact is incomplete. Fill it in on Organisation Details" }];
@@ -65,6 +71,7 @@ export const publishBlockers = (notice, contact, context = {}) => {
   return [
     ...(purposes.length === 0 ? [{ kind: "purposes", message: "Add at least one purpose" }] : []),
     ...purposes.flatMap((purpose, index) => purposeBlockers(purpose, index, context)),
+    ...(notice.recipients || []).flatMap(recipientBlockers),
     ...contactBlockers(contact),
     ...retentionBlockers(notice),
     ...withdrawalBlockers(notice),

@@ -50,6 +50,15 @@ describe("publishBlockers", () => {
     ]);
   });
 
+  it("needs each recipient to be for at least one purpose", () => {
+    const recipient = { uuid: "r1", typeCode: "HEALTH_PROVIDER", names: "District hospital", purposeUuids: [] };
+    assert.deepEqual(messages(draft({ recipients: [recipient] })), ["Recipient 1 needs at least one purpose"]);
+    const [blocker] = publishBlockers(draft({ recipients: [recipient] }), contact(), { offered });
+    assert.equal(blocker.kind, "recipient");
+    assert.equal(blocker.itemUuid, "r1");
+    assert.deepEqual(messages(draft({ recipients: [{ ...recipient, purposeUuids: ["p1"] }] })), []);
+  });
+
   it("says the contact is incomplete, and which fields are missing", () => {
     const [none] = publishBlockers(draft(), null, { offered });
     assert.equal(none.kind, "contact");
