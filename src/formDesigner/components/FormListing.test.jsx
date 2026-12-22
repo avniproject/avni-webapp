@@ -9,13 +9,13 @@ import FormListing from "./FormListing";
  */
 
 let mockTableProps;
-jest.mock("adminApp/components/AvniMaterialTable", () => {
-  const { forwardRef } = require("react");
-  return forwardRef((props, ref) => {
-    mockTableProps = props;
+// FormListing hands the table a ref, so the stand-in takes one too.
+jest.mock("adminApp/components/AvniMaterialTable", () =>
+  require("react").forwardRef((props, ref) => {
+    mockTableProps = { ...props, ref };
     return null;
-  });
-});
+  }),
+);
 jest.mock("common/utils/httpClient", () => ({
   httpClient: { get: jest.fn() },
 }));

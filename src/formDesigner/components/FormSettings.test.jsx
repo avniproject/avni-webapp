@@ -92,7 +92,7 @@ const buttonNamed = (name) =>
   );
 const click = async (element) =>
   act(async () =>
-    element.dispatchEvent(new MouseEvent("click", { bubbles: true })),
+    element.dispatchEvent(new window.MouseEvent("click", { bubbles: true })),
   );
 const subjectTypePickers = () =>
   [...container.querySelectorAll('input[name="subjectTypeUuid"]')].map(
@@ -101,7 +101,7 @@ const subjectTypePickers = () =>
 const openPicker = async (combobox) =>
   act(async () =>
     combobox.dispatchEvent(
-      new MouseEvent("mousedown", { bubbles: true, button: 0 }),
+      new window.MouseEvent("mousedown", { bubbles: true, button: 0 }),
     ),
   );
 const offeredOptions = () => [
