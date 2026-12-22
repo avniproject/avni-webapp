@@ -469,3 +469,163 @@ describe("ConsentNoticePage: saving the whole notice", () => {
     assert.deepEqual(mockNavigate.mock.calls, [["/appdesigner/consentNotice"]]);
   });
 });
+
+describe("ConsentNoticePage: publishing", () => {
+  const PUBLISH = "POST /web/consentNoticeVersion/v2/publish";
+  const dialogOpen = () =>
+    document.body.textContent.includes("Publish this notice?");
+  const publishedRoutes = (routes) => {
+    routes[PUBLISH] = () => {
+      routes[`GET /web/consentNoticeVersion?subjectTypeUuid=${PERSON}`] = [
+        summaryOf(live({ uuid: "v2", versionLabel: "2026.1.1", version: 4 })),
+        summaryOf(live({ status: "superseded" })),
+      ];
+      routes["GET /web/consentNoticeVersion/v2"] = live({
+        uuid: "v2",
+        versionLabel: "2026.1.1",
+        version: 4,
+      });
+      return summaryOf(
+        live({ uuid: "v2", versionLabel: "2026.1.1", version: 4 }),
+      );
+    };
+    return routes;
+  };
+
+  it("lists what blocks publishing, links to the contact, and opens no dialog", async () => {
+    answer(routesFor({ theContact: null }));
+    await open();
+    await click(buttonNamed("Publish"));
+    assert.include(
+      text(),
+      "The data protection contact is incomplete. Fill it in on Organisation Details",
+    );
+    const link = [...container.querySelectorAll("a")].find(
+      (a) => a.textContent === "Organisation Details",
+    );
+    assert.equal(link.getAttribute("href"), "#/admin/organisationDetails");
+    assert.isFalse(dialogOpen());
+    assert.isEmpty(sent());
+  });
+
+  it("opens the dialog with forms no purpose covers shown as warnings", async () => {
+    answer(routesFor());
+    await open();
+    await click(buttonNamed("Publish"));
+    assert.isTrue(dialogOpen());
+    assert.include(
+      document.body.textContent,
+      'No purpose covers the form "Screening form"',
+    );
+  });
+
+  it("publishes only on Confirm, with the label, the choice and the version read", async () => {
+    answer(publishedRoutes(routesFor()));
+    await open();
+    await click(buttonNamed("Publish"));
+    assert.isEmpty(sent());
+    await click(buttonNamed("Cancel"));
+    assert.isEmpty(sent());
+    await click(buttonNamed("Publish"));
+    await click(buttonNamed("Confirm"));
+    assert.deepEqual(sent(), [
+      {
+        method: "POST",
+        url: "/web/consentNoticeVersion/v2/publish",
+        body: {
+          versionLabel: "2026.1.1",
+          reconsentRequired: false,
+          version: 3,
+        },
+      },
+    ]);
+    assert.isFalse(dialogOpen());
+    assert.include(text(), "Version 2026.1.1 is live.");
+  });
+
+  it("publishes once on a double click", async () => {
+    const reply = deferred();
+    const routes = routesFor();
+    routes[PUBLISH] = () => reply.promise;
+    answer(routes);
+    await open();
+    await click(buttonNamed("Publish"));
+    await click(buttonNamed("Confirm"));
+    await click(buttonNamed("Confirm"));
+    await act(async () =>
+      reply.resolve(
+        new HttpError(
+          "Version 2026.1.1 is already used for Person. Choose another label",
+          400,
+        ),
+      ),
+    );
+    assert.equal(sent().length, 1);
+  });
+
+  [
+    "Enter a version label, such as 2026.1.0",
+    "Version label 2026-1 isn't in the form year.major.minor, such as 2026.1.0",
+    "Version 2026.0.1 must be later than 2026.1.0, the latest version of Person",
+    "Version 2026.1.0 is already used for Person. Choose another label",
+    "The notice can't be published yet: Add at least one purpose; The data protection contact is missing: Website",
+  ].forEach((refusal) =>
+    it(`shows "${refusal.slice(0, 40)}…" in the dialog and keeps the draft editable`, async () => {
+      const routes = routesFor();
+      routes[PUBLISH] = new HttpError(refusal, 400, { message: refusal });
+      answer(routes);
+      await open();
+      await click(buttonNamed("Publish"));
+      await click(buttonNamed("Confirm"));
+      assert.isTrue(dialogOpen());
+      assert.include(document.body.textContent, refusal);
+      await click(buttonNamed("Cancel"));
+      assert.isFalse(field("Purpose 1 name").disabled);
+    }),
+  );
+
+  it("offers Reload in the dialog when someone else changed the notice", async () => {
+    const routes = routesFor();
+    routes[PUBLISH] = new HttpError(
+      "This notice was changed by someone else since you opened it. Reload it and make your change again",
+      400,
+    );
+    answer(routes);
+    await open();
+    await click(buttonNamed("Publish"));
+    await click(buttonNamed("Confirm"));
+    assert.include(
+      document.body.textContent,
+      "This notice was changed by someone else",
+    );
+    routes["GET /web/consentNoticeVersion/v2"] = draft({ version: 7 });
+    await click(buttonNamed("Reload"));
+    assert.isFalse(dialogOpen());
+    routes[PUBLISH] = () => new HttpError("stop", 400);
+    await click(buttonNamed("Publish"));
+    await click(buttonNamed("Confirm"));
+    assert.equal(sent().at(-1).body.version, 7);
+  });
+
+  it("shows a refusal to read the changes in the dialog", async () => {
+    const routes = routesFor();
+    routes["GET /web/consentNoticeVersion/v2/changes"] = new HttpError(
+      "Notice version v2 not found",
+      404,
+    );
+    answer(routes);
+    await open();
+    await click(buttonNamed("Publish"));
+    assert.include(
+      document.body.textContent,
+      "Could not read what changed since the live version: Notice version v2 not found",
+    );
+  });
+
+  it("without Edit consent notice, Publish is disabled", async () => {
+    mockUserInfo = viewer;
+    answer(routesFor());
+    await open();
+    assert.isTrue(buttonNamed("Publish").disabled);
+  });
+});

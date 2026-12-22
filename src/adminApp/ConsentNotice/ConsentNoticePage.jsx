@@ -18,6 +18,7 @@ import UserInfo from "../../common/model/UserInfo";
 import reportsApi from "../../reports/api";
 import {
   createDraft,
+  getChanges,
   getContact,
   getOptions,
   getVersion,
@@ -26,16 +27,35 @@ import {
   listOrgDataItems,
   listVersions,
   problemsOf,
+  publishVersion,
   refusalMessage,
   saveVersion,
 } from "./ConsentNoticeApi";
 import { linkOptions } from "./linkOptions";
+import { publishBlockers, publishWarnings } from "./publishChecks";
 import NoticeTab from "./NoticeTab";
+import PublishDialog from "./PublishDialog";
 
 export const LIST_PATH = "/appdesigner/consentNotice";
 const NOT_SAVED =
   "The notice wasn't saved. Each problem is shown next to its item.";
 const DISCARD = "Discard unsaved changes?";
+const ORGANISATION_DETAILS = "Organisation Details";
+const ORGANISATION_DETAILS_PATH = "#/admin/organisationDetails";
+
+// A contact blocker links to where the contact is filled in.
+const BlockerLine = ({ blocker }) => {
+  if (blocker.kind !== "contact") return <li>{blocker.message}</li>;
+  const lead = blocker.message.endsWith(ORGANISATION_DETAILS)
+    ? blocker.message.slice(0, -ORGANISATION_DETAILS.length)
+    : `${blocker.message}. Fill it in on `;
+  return (
+    <li>
+      {lead}
+      <a href={ORGANISATION_DETAILS_PATH}>{ORGANISATION_DETAILS}</a>
+    </li>
+  );
+};
 const STATUS_NAMES = { draft: "Draft", live: "Live", superseded: "Replaced" };
 
 // The version the page opens: the draft when there is one, else the live version, else none.
@@ -62,6 +82,9 @@ const ConsentNoticePage = () => {
   const [message, setMessage] = useState();
   const [staleCopy, setStaleCopy] = useState(false);
   const [problems, setProblems] = useState([]);
+  const [blockers, setBlockers] = useState([]);
+  // While the publish dialog is open: {changes | changesError, warnings, error, stale}.
+  const [publishing, setPublishing] = useState();
   const [busy, setBusy] = useState(false);
 
   // Runs a request with the buttons that send it disabled, so a double click sends once.
@@ -161,6 +184,7 @@ const ConsentNoticePage = () => {
     setMessage(undefined);
     setStaleCopy(false);
     setProblems([]);
+    setBlockers([]);
   };
 
   // A refusal naming items is shown item by item; any other at the top. A stale copy offers Reload.
@@ -189,6 +213,47 @@ const ConsentNoticePage = () => {
       clearMessages();
       await load();
     });
+
+  // Anything blocking is listed and no dialog opens. Otherwise the dialog opens with what changed since the live
+  // version; a refusal to read the changes is shown in it, and the label and choice can still be made.
+  const beginPublish = () =>
+    whileBusy(async () => {
+      clearMessages();
+      const found = publishBlockers(notice, contact, { offered, orgDataItems });
+      setBlockers(found);
+      if (found.length > 0) return;
+      const warnings = publishWarnings(notice, modules);
+      try {
+        setPublishing({ changes: await getChanges(notice.uuid), warnings });
+      } catch (error) {
+        setPublishing({ changesError: refusalMessage(error), warnings });
+      }
+    });
+
+  // Publishes with the version the draft was read at. Every refusal stays in the dialog, the draft untouched.
+  const confirmPublish = (choice) =>
+    whileBusy(async () => {
+      setPublishing((prev) => ({ ...prev, error: undefined, stale: false }));
+      try {
+        await publishVersion(notice.uuid, {
+          ...choice,
+          version: notice.version,
+        });
+        setPublishing(undefined);
+        await load();
+      } catch (error) {
+        setPublishing((prev) => ({
+          ...prev,
+          error: refusalMessage(error),
+          stale: isStaleCopyRefusal(error),
+        }));
+      }
+    });
+
+  const reloadFromDialog = () => {
+    setPublishing(undefined);
+    reload();
+  };
 
   const start = () =>
     whileBusy(async () => {
@@ -246,6 +311,16 @@ const ConsentNoticePage = () => {
         >
           {message}
           {staleCopy && " Reloading loses what you typed."}
+        </Alert>
+      )}
+      {blockers.length > 0 && (
+        <Alert severity="error" sx={{ mb: 2 }}>
+          The notice can't be published yet:
+          <ul>
+            {blockers.map((blocker, index) => (
+              <BlockerLine key={index} blocker={blocker} />
+            ))}
+          </ul>
         </Alert>
       )}
       {notice && (notice.warnings || []).length > 0 && (
@@ -306,6 +381,7 @@ const ConsentNoticePage = () => {
                 </Button>
                 <Button
                   variant="contained"
+                  onClick={beginPublish}
                   disabled={readOnly || dirty || busy}
                 >
                   Publish
@@ -341,6 +417,19 @@ const ConsentNoticePage = () => {
             onChange={setEdited}
           />
         </>
+      )}
+      {publishing && (
+        <PublishDialog
+          open
+          changes={publishing.changes}
+          changesError={publishing.changesError}
+          warnings={publishing.warnings}
+          busy={busy}
+          error={publishing.error}
+          onReload={publishing.stale ? reloadFromDialog : undefined}
+          onCancel={() => setPublishing(undefined)}
+          onConfirm={confirmPublish}
+        />
       )}
     </Box>
   );
