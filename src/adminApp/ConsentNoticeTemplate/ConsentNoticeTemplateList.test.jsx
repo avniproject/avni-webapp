@@ -122,7 +122,7 @@ describe("ConsentNoticeTemplateList", () => {
       ),
     );
     assert.deepEqual(mockNavigate.mock.calls[0], [
-      "/consentNoticeTemplates/set-v1",
+      "/admin/consentNoticeTemplates/set-v1",
     ]);
   });
 
@@ -143,7 +143,7 @@ describe("ConsentNoticeTemplateList", () => {
     );
     assert.equal(draftCall[1].body, JSON.stringify({ name: "notice.v3" }));
     assert.deepEqual(mockNavigate.mock.calls[0], [
-      "/consentNoticeTemplates/new-uuid",
+      "/admin/consentNoticeTemplates/new-uuid",
     ]);
   });
 
@@ -238,7 +238,7 @@ describe("ConsentNoticeTemplateList", () => {
     );
     assert.equal(call[1].body, JSON.stringify(importedFile));
     assert.deepEqual(mockNavigate.mock.calls[0], [
-      "/consentNoticeTemplates/imported-uuid",
+      "/admin/consentNoticeTemplates/imported-uuid",
     ]);
   });
 
@@ -290,7 +290,7 @@ describe("ConsentNoticeTemplateList", () => {
       "POST /web/consentTemplateSet/import?version=7",
     );
     assert.deepEqual(mockNavigate.mock.calls[0], [
-      "/consentNoticeTemplates/set-v2",
+      "/admin/consentNoticeTemplates/set-v2",
     ]);
   });
 

@@ -544,6 +544,16 @@ describe("ConsentNoticeTemplateEditor: release, and released sets read-only", ()
     assert.include(text(), "Could not download notice.v2: 500");
   });
 
+  // The admin app lives under /admin; react-admin adds no prefix to useNavigate here, so the path is written in full.
+  it("goes back to the list under /admin", async () => {
+    respond();
+    await open();
+    await click(button("Back to the list"));
+    assert.deepEqual(mockNavigate.mock.calls[0], [
+      "/admin/consentNoticeTemplate",
+    ]);
+  });
+
   it("starts a new draft from the set and opens it", async () => {
     respond({
       "POST /web/consentTemplateSet/set-1/draft": { uuid: "new-uuid" },
@@ -557,7 +567,7 @@ describe("ConsentNoticeTemplateEditor: release, and released sets read-only", ()
     await click(button("Create draft"));
     assert.equal(sentCalls()[0][1].body, JSON.stringify({ name: "notice.v3" }));
     assert.deepEqual(mockNavigate.mock.calls[0], [
-      "/consentNoticeTemplates/new-uuid",
+      "/admin/consentNoticeTemplates/new-uuid",
     ]);
   });
 });

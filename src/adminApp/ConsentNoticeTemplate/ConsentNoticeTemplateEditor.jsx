@@ -208,7 +208,7 @@ const ConsentNoticeTemplateEditor = () => {
     setStaleCopy(false);
     try {
       const created = await createDraftFrom(set.uuid, name);
-      navigate(`/consentNoticeTemplates/${created.uuid}`);
+      navigate(`/admin/consentNoticeTemplates/${created.uuid}`);
     } catch (error) {
       refused(error);
     }
@@ -237,7 +237,7 @@ const ConsentNoticeTemplateEditor = () => {
 
   return (
     <Box sx={{ p: 2 }}>
-      <Button onClick={() => navigate("/consentNoticeTemplate")}>
+      <Button onClick={() => navigate("/admin/consentNoticeTemplate")}>
         Back to the list
       </Button>
       <Typography variant="h5" gutterBottom>

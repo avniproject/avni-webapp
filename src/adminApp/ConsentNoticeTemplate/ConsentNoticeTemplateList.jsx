@@ -74,14 +74,14 @@ const ConsentNoticeTemplateList = () => {
     attempt(async () => {
       setDraftFrom(undefined);
       const created = await createDraftFrom(draftFrom.uuid, draftName);
-      navigate(`/consentNoticeTemplates/${created.uuid}`);
+      navigate(`/admin/consentNoticeTemplates/${created.uuid}`);
     });
 
   const sendImport = (exported, version) =>
     attempt(async () => {
       setReplacing(undefined);
       const imported = await importSet(exported, version);
-      navigate(`/consentNoticeTemplates/${imported.uuid}`);
+      navigate(`/admin/consentNoticeTemplates/${imported.uuid}`);
     });
 
   const chooseFile = (text) => {
@@ -152,7 +152,7 @@ const ConsentNoticeTemplateList = () => {
                 <TableCell align="right">
                   <Button
                     onClick={() =>
-                      navigate(`/consentNoticeTemplates/${set.uuid}`)
+                      navigate(`/admin/consentNoticeTemplates/${set.uuid}`)
                     }
                   >
                     Open
