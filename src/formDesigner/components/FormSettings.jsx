@@ -432,7 +432,11 @@ const FormSettings = () => {
     // and general visit type under it is taken as well - a mapping at the subject type alone leaves the
     // deeper shapes still buildable.
     const subjectTypes = withoutCombinationsAlreadyUsed(
-      subjectTypeOptions(state.data.subjectTypes, state.formTypeInfo),
+      subjectTypeOptions(
+        state.data.subjectTypes,
+        state.formTypeInfo,
+        state.formMappings?.[index]?.subjectTypeUuid,
+      ),
       "subjectTypeUuid",
       state.formMappings,
       index,

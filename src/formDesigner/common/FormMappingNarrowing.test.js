@@ -449,6 +449,22 @@ describe("FormMappingNarrowing for consent forms", () => {
     });
   });
 
+  it("keeps the row's own subject type in the options even when it is not Person or Individual, so it can be seen and voided", () => {
+    const offered = subjectTypeOptions(subjectTypes, FormTypeEntities.Consent, "st-household");
+
+    assert.deepEqual(
+      offered.map((subjectType) => subjectType.uuid),
+      ["st-person", "st-individual", "st-household"],
+    );
+  });
+
+  it("does not add the row's own subject type twice when it is already offered", () => {
+    assert.deepEqual(
+      subjectTypeOptions(subjectTypes, FormTypeEntities.Consent, "st-person").map((subjectType) => subjectType.uuid),
+      ["st-person", "st-individual"],
+    );
+  });
+
   it("leaves the subject type list alone for every other form type", () => {
     assert.deepEqual(subjectTypeOptions(subjectTypes, FormTypeEntities.IndividualProfile), subjectTypes);
     assert.deepEqual(subjectTypeOptions(subjectTypes, FormTypeEntities.Approval), subjectTypes);

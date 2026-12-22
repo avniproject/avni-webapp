@@ -193,12 +193,14 @@ const branchIsExhausted = (field, optionUuid, row, siblings, referenceData) => {
 /**
  * The subject types a mapping row may pick. A Consent or Consent withdrawal form is offered only Person and
  * Individual subject types: consent can be switched on only for those, so the form would never be used anywhere
- * else, and the server refuses the mapping too (avniproject/avni-server#1145).
+ * else, and the server refuses the mapping too (avniproject/avni-server#1145). The row's own current subject type
+ * is always kept, so a mapping that is already there can be seen and voided.
  */
-export function subjectTypeOptions(subjectTypes, formTypeInfo) {
+export function subjectTypeOptions(subjectTypes, formTypeInfo, currentUuid) {
   const all = subjectTypes || [];
   if (!FormTypeEntities.isConsentForm(formTypeInfo)) return all;
-  return all.filter((subjectType) => Types.offersConsent(subjectType.type));
+  // The row's own subject type stays, whatever it is, so a form already mapped to another type shows it and can void it.
+  return all.filter((subjectType) => Types.offersConsent(subjectType.type) || (!!currentUuid && subjectType.uuid === currentUuid));
 }
 
 export function withoutCombinationsAlreadyUsed(options, field, formMappings, index, formTypeInfo, referenceData = {}) {
