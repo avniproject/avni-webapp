@@ -287,6 +287,7 @@ const SubjectTypeEdit = () => {
         locationTypes={locationTypes}
         formMappings={formMappings}
         syncByLocationTurningOn={syncByLocationTurningOn}
+        savedSubjectTypeType={subjectTypeData.type}
       />
       {nameValidation && (
         <FormLabel error style={{ marginTop: "10px", fontSize: "12px" }}>

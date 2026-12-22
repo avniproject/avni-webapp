@@ -13,12 +13,14 @@ import { ValidFormat } from "./ValidFormat";
 import { CustomisedAccordionSummary } from "../components/CustomisedExpansionPanelSummary";
 import { findFormUuidForSubjectType } from "../domain/formMapping";
 import { httpClient as http } from "../../common/utils/httpClient";
-import { forEach, get, includes, isEmpty } from "lodash";
+import { forEach, get, includes, isEmpty, omit } from "lodash";
 import { OptionSelect } from "./OptionSelect";
 import { AvniFormLabel } from "../../common/components/AvniFormLabel";
 import Types, { SubjectTypeType } from "./Types";
 import AttendanceSettings from "./AttendanceSettings";
 import { RemovalReasonConceptPicker } from "./RemovalReasonConceptPicker";
+import { ConsentSettings } from "./ConsentSettings";
+import { CONSENT_SETTING_KEYS } from "./ConsentSwitchApi";
 
 const StyledBox = styled(Box)(({ theme }) => ({
   marginTop: theme.spacing(2),
@@ -78,6 +80,9 @@ export const AdvancedSettings = ({
   formMappings,
   isEdit,
   syncByLocationTurningOn,
+  // The type as saved, passed only by the edit page. The consent controls go by it rather than by the type field,
+  // which can be changed on the page before Save. Absent when creating, so the controls never show there.
+  savedSubjectTypeType,
 }) => {
   const [expanded, setExpanded] = useState(false);
   const [syncAttributes, setSyncAttributes] = useState([]);
@@ -288,7 +293,13 @@ export const AdvancedSettings = ({
                 dispatch({ type: "nameHelpText", payload: event.target.value })
               }
             />
-            {!isEmpty(subjectType.settings) && (
+            {Types.offersConsent(savedSubjectTypeType) && (
+              <ConsentSettings subjectType={subjectType} dispatch={dispatch} />
+            )}
+            {/* The consent keys do not count: switching consent on must not bring these two switches into view. */}
+            {!isEmpty(
+              omit(subjectType.settings, Object.values(CONSENT_SETTING_KEYS)),
+            ) && (
               <div>
                 <AvniSwitch
                   checked={!!subjectType.settings.displayRegistrationDetails}
