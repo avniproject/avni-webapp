@@ -183,7 +183,10 @@ describe("Creating a personal data item", () => {
     await setValue(input("groupCode"), "SOCIAL_AND_ECONOMIC");
     await click(input("isSensitive"));
     await click(button("Save"));
-    assert.deepEqual(sent("POST", BASE), {
+    const body = sent("POST", BASE);
+    assert.isString(body.uuid);
+    delete body.uuid;
+    assert.deepEqual(body, {
       name: "Ration shop visits",
       groupCode: "SOCIAL_AND_ECONOMIC",
       isSensitive: true,
@@ -243,7 +246,54 @@ describe("Creating a personal data item", () => {
   });
 });
 
+describe("Retrying a create", () => {
+  it("sends the same uuid on every attempt from one form", async () => {
+    answer({
+      [`POST ${BASE}`]: new HttpError("Connection lost", 500, {}),
+    });
+    await open(PersonalDataItemCreate);
+    await setValue(input("name"), "Ration shop visits");
+    await setValue(input("groupCode"), "HEALTH");
+    await click(button("Save"));
+    await click(button("Save"));
+    const posts = httpClient.fetchJson.mock.calls.filter(
+      ([u, o]) => u === BASE && o && o.method === "POST",
+    );
+    assert.equal(posts.length, 2);
+    const [first, second] = posts.map(([, o]) => JSON.parse(o.body).uuid);
+    assert.isString(first);
+    assert.notEqual(first, "");
+    assert.equal(first, second);
+  });
+});
+
 describe("Editing a personal data item", () => {
+  it("sends no translations when the item has none stored, never null", async () => {
+    answer({ [`GET ${BASE}/di1`]: { ...ration, translations: null } });
+    await open(PersonalDataItemEdit, editor, { id: "di1" });
+    await setValue(input("name"), "Ration shop trips");
+    await click(button("Save"));
+    const body = sent("PUT", `${BASE}/di1`);
+    assert.notProperty(body, "translations");
+  });
+
+  it("ignores a reply for an item that is no longer the one opened", async () => {
+    let lateReply;
+    httpClient.fetchJson.mockImplementation(async (url, options = {}) => {
+      if (key(url, options) === `GET ${BASE}/di1`)
+        return new Promise((resolve) => (lateReply = resolve));
+      if (key(url, options) === `GET ${BASE}/di2`)
+        return { json: { ...ration, uuid: "di2", name: "HIV status" } };
+      if (key(url) === CATALOGUE) return { json: catalogue };
+      return { json: {} };
+    });
+    await open(PersonalDataItemEdit, editor, { id: "di1" });
+    await open(PersonalDataItemEdit, editor, { id: "di2" });
+    assert.equal(input("name").value, "HIV status");
+    await act(async () => lateReply({ json: ration }));
+    assert.equal(input("name").value, "HIV status");
+  });
+
   it("the edit page reached by address without the privilege is read-only", async () => {
     answer();
     await open(PersonalDataItemEdit, viewer, { id: "di1" });

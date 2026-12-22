@@ -271,3 +271,25 @@ describe("Personal Data Items", () => {
     assert.include(text(), "Personal data item di1 not found");
   });
 });
+
+describe("Voiding while a void is pending", () => {
+  it("sends no second DELETE and disables that row's Void", async () => {
+    let finish;
+    httpClient.fetchJson.mockImplementation(async (url, options = {}) => {
+      if (key(url, options) === "DELETE /web/consentPersonalDataItem/di1")
+        return new Promise((resolve) => (finish = resolve));
+      if (key(url) === CATALOGUE) return { json: catalogue };
+      if (key(url) === OWN) return { json: [ration, hiv] };
+      return { json: {} };
+    });
+    await open();
+    const voidButton = button("Void", rowOf("Ration shop visits"));
+    await click(voidButton);
+    await click(voidButton);
+    const deletes = calls().filter((c) => c.startsWith("DELETE"));
+    assert.equal(deletes.length, 1);
+    assert.isTrue(button("Void", rowOf("Ration shop visits")).disabled);
+    assert.isFalse(button("Void", rowOf("HIV status")).disabled);
+    await act(async () => finish({ json: {} }));
+  });
+});

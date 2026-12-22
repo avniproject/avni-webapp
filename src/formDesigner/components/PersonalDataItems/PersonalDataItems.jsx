@@ -46,6 +46,7 @@ const PersonalDataItems = () => {
   const [ownItems, setOwnItems] = useState([]);
   const [ownError, setOwnError] = useState();
   const [voidError, setVoidError] = useState();
+  const [voiding, setVoiding] = useState([]);
 
   // Each list loads on its own, so one failing does not blank the other.
   const loadOwnItems = useCallback(
@@ -70,6 +71,7 @@ const PersonalDataItems = () => {
   const canAdd = groups.length > 0;
 
   const voidItem = (item) => {
+    if (voiding.includes(item.uuid)) return;
     if (
       !window.confirm(
         `Void ${item.name}? It will no longer be offered for new purposes.`,
@@ -77,9 +79,13 @@ const PersonalDataItems = () => {
     )
       return;
     setVoidError(undefined);
+    setVoiding((uuids) => [...uuids, item.uuid]);
     return voidOwnItem(item.uuid)
       .then(loadOwnItems)
-      .catch((error) => setVoidError(refusalMessage(error)));
+      .catch((error) => setVoidError(refusalMessage(error)))
+      .finally(() =>
+        setVoiding((uuids) => uuids.filter((uuid) => uuid !== item.uuid)),
+      );
   };
 
   return (
@@ -152,6 +158,7 @@ const PersonalDataItems = () => {
                       <Tooltip title="Void">
                         <IconButton
                           aria-label="Void"
+                          disabled={voiding.includes(item.uuid)}
                           onClick={() => voidItem(item)}
                         >
                           <Delete />

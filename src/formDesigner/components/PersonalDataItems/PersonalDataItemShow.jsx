@@ -16,9 +16,13 @@ const PersonalDataItemShow = () => {
   const [error, setError] = useState();
 
   useEffect(() => {
+    let ignore = false;
     getOwnItem(id)
-      .then(setItem)
-      .catch((e) => setError(refusalMessage(e)));
+      .then((result) => !ignore && setItem(result))
+      .catch((e) => !ignore && setError(refusalMessage(e)));
+    return () => {
+      ignore = true;
+    };
   }, [id]);
 
   return (

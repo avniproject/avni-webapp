@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { ModelGeneral as General } from "avni-models";
 import { useNavigate } from "react-router-dom";
 import { useSelector } from "react-redux";
 import { Title } from "react-admin";
@@ -41,20 +42,27 @@ const PersonalDataItemForm = ({ uuid }) => {
   const [isSensitive, setIsSensitive] = useState(false);
   const [saveError, setSaveError] = useState();
   const [saving, setSaving] = useState(false);
+  // Made once when the form opens, so a retry after a lost reply is the same create, not a second one.
+  const [newUuid] = useState(() => General.randomUUID());
 
   useEffect(() => {
+    let ignore = false;
     getCatalogue()
-      .then(setCatalogue)
-      .catch((error) => setCatalogueError(refusalMessage(error)));
+      .then((result) => !ignore && setCatalogue(result))
+      .catch((error) => !ignore && setCatalogueError(refusalMessage(error)));
     if (uuid)
       getOwnItem(uuid)
         .then((item) => {
+          if (ignore) return;
           setStored(item);
           setName(item.name || "");
           setGroupCode(item.groupCode || "");
           setIsSensitive(!!item.isSensitive);
         })
-        .catch((error) => setLoadError(refusalMessage(error)));
+        .catch((error) => !ignore && setLoadError(refusalMessage(error)));
+    return () => {
+      ignore = true;
+    };
   }, [uuid]);
 
   const isEdit = !!uuid;
@@ -74,7 +82,8 @@ const PersonalDataItemForm = ({ uuid }) => {
     setSaving(true);
     setSaveError(undefined);
     const item = { name: name.trim(), groupCode, isSensitive };
-    if (isEdit && stored.translations !== undefined)
+    if (!isEdit) item.uuid = newUuid;
+    if (isEdit && stored.translations != null)
       item.translations = stored.translations;
     const request = isEdit ? updateOwnItem(uuid, item) : createOwnItem(item);
     return request
