@@ -165,3 +165,210 @@ describe("Data protection contact card", () => {
     ].forEach((field) => assert.equal(input(field).value, "", field));
   });
 });
+
+// As PUT /organisationConfig answers it: the organisation config, carrying every setting after the merge.
+const savedAs = (settings, status = 200) => ({
+  status,
+  data: { uuid: "organisation-config-uuid", organisationId: 1, settings },
+});
+
+describe("Saving the data protection contact", () => {
+  it("saves only the contact key, with all seven fields", async () => {
+    httpClient.put.mockResolvedValue(
+      savedAs({ dataProtectionContact: storedContact }),
+    );
+    await openCard({
+      enableComments: true,
+      dataProtectionContact: storedContact,
+    });
+    await type(input("role"), "Grievance Officer");
+    await click(button("Save"));
+    expect(httpClient.put).toHaveBeenCalledTimes(1);
+    const [url, body] = httpClient.put.mock.calls[0];
+    assert.equal(url, "/organisationConfig");
+    assert.deepEqual(Object.keys(body), ["settings"]);
+    assert.deepEqual(Object.keys(body.settings), ["dataProtectionContact"]);
+    assert.deepEqual(sentContact(), {
+      ...storedContact,
+      role: "Grievance Officer",
+    });
+  });
+
+  it("trims each field before sending it", async () => {
+    httpClient.put.mockResolvedValue(savedAs({}));
+    await openCard({ dataProtectionContact: storedContact });
+    await type(input("email"), "  privacy@swasthya.org ");
+    await click(button("Save"));
+    assert.equal(sentContact().email, "privacy@swasthya.org");
+  });
+
+  it("sends each translation with the English it was made from", async () => {
+    httpClient.put.mockResolvedValue(savedAs({}));
+    await openCard({
+      languages: ["en", "hi_IN"],
+      dataProtectionContact: storedContact,
+    });
+    await type(input("translations.hi_IN.role"), "डेटा संरक्षण अधिकारी");
+    await click(button("Save"));
+    assert.deepEqual(sentContact().translations, {
+      hi_IN: {
+        role: {
+          text: "डेटा संरक्षण अधिकारी",
+          source: "Data Protection Officer",
+        },
+      },
+    });
+  });
+
+  it("keeps the English a translation was made from while its text is unchanged", async () => {
+    httpClient.put.mockResolvedValue(savedAs({}));
+    await openCard({
+      languages: ["en", "hi_IN"],
+      dataProtectionContact: {
+        ...storedContact,
+        translations: {
+          hi_IN: { role: { text: "अधिकारी", source: "Officer" } },
+        },
+      },
+    });
+    await click(button("Save"));
+    assert.deepEqual(sentContact().translations, {
+      hi_IN: { role: { text: "अधिकारी", source: "Officer" } },
+    });
+  });
+
+  it("leaves a blank translation out", async () => {
+    httpClient.put.mockResolvedValue(savedAs({}));
+    await openCard({
+      languages: ["en", "hi_IN"],
+      dataProtectionContact: storedContact,
+    });
+    await type(input("translations.hi_IN.role"), "   ");
+    await click(button("Save"));
+    assert.notProperty(sentContact(), "translations");
+  });
+
+  it("keeps translations for a language the organisation no longer uses", async () => {
+    httpClient.put.mockResolvedValue(savedAs({}));
+    const marathi = {
+      role: { text: "अधिकारी", source: "Data Protection Officer" },
+    };
+    await openCard({
+      languages: ["en"],
+      dataProtectionContact: {
+        ...storedContact,
+        translations: { mr_IN: marathi },
+      },
+    });
+    await click(button("Save"));
+    assert.deepEqual(sentContact().translations, { mr_IN: marathi });
+  });
+
+  it("shows the contact the server saved, and says it is saved", async () => {
+    const saved = { ...storedContact, role: "Grievance Officer" };
+    httpClient.put.mockResolvedValue(
+      savedAs({ enableComments: true, dataProtectionContact: saved }),
+    );
+    await openCard({ dataProtectionContact: storedContact });
+    await type(input("role"), "Grievance Officer");
+    await click(button("Save"));
+    assert.equal(input("role").value, "Grievance Officer");
+    assert.include(container.textContent, "Saved");
+    expect(mockDispatch).toHaveBeenCalledWith({
+      type: "setOrganisationConfig",
+      organisationConfig: {
+        enableComments: true,
+        dataProtectionContact: saved,
+      },
+    });
+  });
+
+  it("treats the first save, which the server answers with 201, as saved", async () => {
+    httpClient.put.mockResolvedValue(
+      savedAs({ dataProtectionContact: storedContact }, 201),
+    );
+    await openCard({});
+    for (const [field, value] of Object.entries(storedContact)) {
+      await type(input(field), value);
+    }
+    await click(button("Save"));
+    assert.include(container.textContent, "Saved");
+    expect(mockDispatch).toHaveBeenCalled();
+  });
+
+  it("cannot be saved while a required field is blank", async () => {
+    await openCard({});
+    assert.isTrue(button("Save").disabled);
+    await type(input("publicName"), "Swasthya Trust");
+    assert.isTrue(button("Save").disabled);
+  });
+
+  it("cannot be saved once a required field is cleared", async () => {
+    await openCard({ dataProtectionContact: storedContact });
+    assert.isFalse(button("Save").disabled);
+    await type(input("website"), "  ");
+    assert.isTrue(button("Save").disabled);
+    await click(button("Save"));
+    expect(httpClient.put).not.toHaveBeenCalled();
+  });
+
+  it("shows the server's reason when the save is refused", async () => {
+    httpClient.put.mockRejectedValue({
+      message: "Request failed with status code 400",
+      response: {
+        status: 400,
+        data: {
+          message:
+            "Data protection contact: website is not a valid web address",
+        },
+      },
+    });
+    await openCard({ dataProtectionContact: storedContact });
+    await type(input("website"), "swasthya");
+    await click(button("Save"));
+    assert.include(
+      container.textContent,
+      "Data protection contact: website is not a valid web address",
+    );
+    assert.notInclude(container.textContent, "Saved");
+    assert.equal(input("website").value, "swasthya");
+  });
+
+  it("shows what went wrong when the refusal carries no reason", async () => {
+    httpClient.put.mockRejectedValue(new Error("Network Error"));
+    await openCard({ dataProtectionContact: storedContact });
+    await click(button("Save"));
+    assert.include(container.textContent, "Network Error");
+  });
+});
+
+describe("A translation that needs review", () => {
+  const withHindiRole = (source) => ({
+    languages: ["en", "hi_IN"],
+    dataProtectionContact: {
+      ...storedContact,
+      translations: { hi_IN: { role: { text: "अधिकारी", source } } },
+    },
+  });
+  const needsReview = (name) =>
+    input(name)
+      .closest("[data-translation]")
+      .textContent.includes("Needs review");
+
+  it("is marked when the English has changed since it was translated", async () => {
+    await openCard(withHindiRole("Officer"));
+    assert.isTrue(needsReview("translations.hi_IN.role"));
+    assert.isFalse(needsReview("translations.hi_IN.publicName"));
+  });
+
+  it("is not marked while the English is the one it was made from", async () => {
+    await openCard(withHindiRole("Data Protection Officer"));
+    assert.isFalse(needsReview("translations.hi_IN.role"));
+  });
+
+  it("is marked as soon as the English is edited", async () => {
+    await openCard(withHindiRole("Data Protection Officer"));
+    await type(input("role"), "Grievance Officer");
+    assert.isTrue(needsReview("translations.hi_IN.role"));
+  });
+});
