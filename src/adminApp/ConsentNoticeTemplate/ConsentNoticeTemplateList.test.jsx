@@ -323,4 +323,88 @@ describe("ConsentNoticeTemplateList", () => {
     );
     assert.equal(mockNavigate.mock.calls.length, 0);
   });
+
+  it("reloads the list when an import is refused, so a retry sends the current version", async () => {
+    answer({
+      "POST /web/consentTemplateSet/import?version=7": {
+        reject: {
+          status: 400,
+          message: "notice.v2 was changed by someone else since you opened it",
+        },
+      },
+    });
+    await open();
+    await select({ ...importedFile, name: "notice.v2" });
+    await upload();
+    await click(button("Replace"));
+    const lists = urlsCalled().filter(
+      (u) => u === "GET /web/consentTemplateSet",
+    );
+    assert.equal(lists.length, 2);
+  });
+
+  it("keeps the new draft dialog open with the typed name when the server refuses", async () => {
+    answer({
+      "POST /web/consentTemplateSet/set-v1/draft": {
+        reject: {
+          status: 400,
+          message: "A template set named notice.v3 already exists",
+        },
+      },
+    });
+    await open();
+    await click(
+      [...rowOf("notice.v1").querySelectorAll("button")].find(
+        (b) => b.textContent === "New draft",
+      ),
+    );
+    await type(document.body.querySelector("input[type=text]"), "notice.v3");
+    await click(button("Create draft"));
+    assert.equal(
+      document.body.querySelector("input[type=text]").value,
+      "notice.v3",
+    );
+    assert.include(text(), "A template set named notice.v3 already exists");
+  });
+
+  it("sends Create draft once on a double click", async () => {
+    let finish;
+    httpClient.fetchJson.mockImplementation(async (url, options = {}) => {
+      if (options.method === "POST")
+        return new Promise((resolve) => {
+          finish = () => resolve({ json: { uuid: "u" } });
+        });
+      return { json: [released, draft] };
+    });
+    await open();
+    await click(
+      [...rowOf("notice.v1").querySelectorAll("button")].find(
+        (b) => b.textContent === "New draft",
+      ),
+    );
+    await type(document.body.querySelector("input[type=text]"), "n");
+    const create = button("Create draft");
+    await act(async () => create.click());
+    await act(async () => create.click());
+    assert.equal(urlsCalled().filter((u) => u.startsWith("POST")).length, 1);
+    await act(async () => finish());
+  });
+
+  it("sends an import once on a double click", async () => {
+    let finish;
+    httpClient.fetchJson.mockImplementation(async (url, options = {}) => {
+      if (options.method === "POST")
+        return new Promise((resolve) => {
+          finish = () => resolve({ json: { uuid: "u" } });
+        });
+      return { json: [released, draft] };
+    });
+    await open();
+    await select(importedFile);
+    await upload();
+    assert.isFalse(uploadProps.canUpload);
+    await upload();
+    assert.equal(urlsCalled().filter((u) => u.startsWith("POST")).length, 1);
+    await act(async () => finish());
+  });
 });

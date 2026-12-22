@@ -44,6 +44,8 @@ const ConsentNoticeTemplateList = () => {
   const [draftName, setDraftName] = useState("");
   const [file, setFile] = useState();
   const [replacing, setReplacing] = useState();
+  const [draftMessage, setDraftMessage] = useState();
+  const [busy, setBusy] = useState(false);
 
   const reload = useCallback(async () => {
     try {
@@ -70,19 +72,42 @@ const ConsentNoticeTemplateList = () => {
     }
   };
 
+  const whileBusy = async (action) => {
+    setBusy(true);
+    try {
+      await action();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // The dialog stays open with the typed name when the server refuses, and carries the reason.
   const startDraft = () =>
-    attempt(async () => {
-      setDraftFrom(undefined);
-      const created = await createDraftFrom(draftFrom.uuid, draftName);
-      navigate(`/admin/consentNoticeTemplates/${created.uuid}`);
+    whileBusy(async () => {
+      setDraftMessage(undefined);
+      try {
+        const created = await createDraftFrom(draftFrom.uuid, draftName);
+        setDraftFrom(undefined);
+        navigate(`/admin/consentNoticeTemplates/${created.uuid}`);
+      } catch (error) {
+        setDraftMessage(refusalMessage(error));
+      }
     });
 
+  // A refusal reloads the list, so a retry sends the version the server holds now.
   const sendImport = (exported, version) =>
-    attempt(async () => {
-      setReplacing(undefined);
-      const imported = await importSet(exported, version);
-      navigate(`/admin/consentNoticeTemplates/${imported.uuid}`);
-    });
+    whileBusy(() =>
+      attempt(async () => {
+        setReplacing(undefined);
+        try {
+          const imported = await importSet(exported, version);
+          navigate(`/admin/consentNoticeTemplates/${imported.uuid}`);
+        } catch (error) {
+          await reload();
+          throw error;
+        }
+      }),
+    );
 
   const chooseFile = (text) => {
     let parsed;
@@ -106,6 +131,7 @@ const ConsentNoticeTemplateList = () => {
   };
 
   const uploadFile = () => {
+    if (busy) return;
     const sameNameDraft = sets.find(
       (set) => set.status === "draft" && set.name === file.name.trim(),
     );
@@ -160,6 +186,7 @@ const ConsentNoticeTemplateList = () => {
                   <Button
                     onClick={() => {
                       setDraftName("");
+                      setDraftMessage(undefined);
                       setDraftFrom(set);
                     }}
                   >
@@ -182,13 +209,18 @@ const ConsentNoticeTemplateList = () => {
           onSelect={chooseFile}
           onUpload={uploadFile}
           canSelect={true}
-          canUpload={!!file}
+          canUpload={!!file && !busy}
         />
       </Box>
 
       <Dialog open={!!draftFrom} onClose={() => setDraftFrom(undefined)}>
         <DialogTitle>New draft from {draftFrom && draftFrom.name}</DialogTitle>
         <DialogContent>
+          {draftMessage && (
+            <Alert severity="error" sx={{ mb: 1 }}>
+              {draftMessage}
+            </Alert>
+          )}
           <TextField
             autoFocus
             margin="dense"
@@ -201,7 +233,10 @@ const ConsentNoticeTemplateList = () => {
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setDraftFrom(undefined)}>Cancel</Button>
-          <Button onClick={startDraft} disabled={draftName.trim() === ""}>
+          <Button
+            onClick={startDraft}
+            disabled={draftName.trim() === "" || busy}
+          >
             Create draft
           </Button>
         </DialogActions>
@@ -217,7 +252,10 @@ const ConsentNoticeTemplateList = () => {
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setReplacing(undefined)}>Cancel</Button>
-          <Button onClick={() => sendImport(file, replacing.version)}>
+          <Button
+            onClick={() => sendImport(file, replacing.version)}
+            disabled={busy}
+          >
             Replace
           </Button>
         </DialogActions>

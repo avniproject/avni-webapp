@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { memo, useCallback, useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
   Alert,
@@ -71,6 +71,38 @@ const contentOf = (set, locale) => {
   return (language && language.content) || {};
 };
 
+// One row of the wording table. Memoised, with a stable onChange, so typing in one row does not re-render the others.
+const WordingRow = memo(
+  ({
+    itemKey,
+    missing,
+    showEnglish,
+    englishText,
+    value,
+    readOnly,
+    onChange,
+  }) => (
+    <TableRow data-key={itemKey} data-missing={missing ? "true" : "false"}>
+      <TableCell>{itemKey}</TableCell>
+      {showEnglish && <TableCell>{englishText}</TableCell>}
+      <TableCell>
+        <TextField
+          size="small"
+          fullWidth
+          multiline
+          disabled={readOnly}
+          value={value}
+          onChange={(e) => onChange(itemKey, e.target.value)}
+          slotProps={{ htmlInput: { "aria-label": itemKey } }}
+        />
+        {missing && (
+          <Chip size="small" color="warning" label="Missing" sx={{ ml: 1 }} />
+        )}
+      </TableCell>
+    </TableRow>
+  ),
+);
+
 const ConsentNoticeTemplateEditor = () => {
   const { uuid } = useParams();
   const navigate = useNavigate();
@@ -83,28 +115,54 @@ const ConsentNoticeTemplateEditor = () => {
   const [structureText, setStructureText] = useState("");
   const [confirmingRelease, setConfirmingRelease] = useState(false);
   const [draftName, setDraftName] = useState();
+  const [draftMessage, setDraftMessage] = useState();
+  const [busy, setBusy] = useState(false);
 
-  const load = useCallback(async () => {
+  // Runs a request with the buttons that send it disabled, so a double click sends once.
+  const whileBusy = async (action) => {
+    setBusy(true);
     try {
-      const loaded = await getSet(uuid);
-      setSet(loaded);
-      setLocale((current) =>
-        loaded.languages.some((l) => l.locale === current)
-          ? current
-          : (loaded.languages[0] || {}).locale || "en",
-      );
-      setEdits({});
-      setStructureText(formatted(loaded.structure));
-      setMessage(undefined);
-      setStaleCopy(false);
-    } catch (error) {
-      setMessage(refusalMessage(error));
+      await action();
+    } finally {
+      setBusy(false);
     }
-  }, [uuid]);
+  };
+
+  const load = useCallback(
+    async (isStale = () => false) => {
+      try {
+        const loaded = await getSet(uuid);
+        if (isStale()) return;
+        setSet(loaded);
+        setLocale((current) =>
+          loaded.languages.some((l) => l.locale === current)
+            ? current
+            : (loaded.languages[0] || {}).locale || "en",
+        );
+        setEdits({});
+        setStructureText(formatted(loaded.structure));
+        setMessage(undefined);
+        setStaleCopy(false);
+      } catch (error) {
+        if (isStale()) return;
+        setMessage(refusalMessage(error));
+      }
+    },
+    [uuid],
+  );
 
   useEffect(() => {
-    load();
+    let ignore = false;
+    load(() => ignore);
+    return () => {
+      ignore = true;
+    };
   }, [load]);
+
+  const changeWording = useCallback(
+    (key, value) => setEdits((prev) => ({ ...prev, [key]: value })),
+    [],
+  );
 
   const structureDirty = !!set && structureText !== formatted(set.structure);
   const dirty = Object.keys(edits).length > 0 || structureDirty;
@@ -115,34 +173,40 @@ const ConsentNoticeTemplateEditor = () => {
   };
 
   const pickLanguage = (next) => {
-    if (dirty && !window.confirm("Discard unsaved changes?")) return;
+    // Structure edits belong to the whole set, so they survive a language switch.
+    if (
+      Object.keys(edits).length > 0 &&
+      !window.confirm("Discard unsaved changes?")
+    )
+      return;
     setEdits({});
     setLocale(next);
   };
 
-  const saveThisLanguage = async () => {
-    setMessage(undefined);
-    setStaleCopy(false);
-    const saved = contentOf(set, locale);
-    const body = { ...saved };
-    Object.entries(edits).forEach(([key, value]) => {
-      if (value === "" && !(key in saved)) return;
-      body[key] = value;
-    });
-    try {
-      const reply = await saveLanguage(set.uuid, set.version, locale, body);
-      setSet({
-        ...set,
-        version: reply.templateSetVersion,
-        languages: set.languages.map((l) =>
-          l.locale === locale ? { ...l, content: reply.content } : l,
-        ),
+  const saveThisLanguage = () =>
+    whileBusy(async () => {
+      setMessage(undefined);
+      setStaleCopy(false);
+      const saved = contentOf(set, locale);
+      const body = { ...saved };
+      Object.entries(edits).forEach(([key, value]) => {
+        if (value === "" && !(key in saved)) return;
+        body[key] = value;
       });
-      setEdits({});
-    } catch (error) {
-      refused(error);
-    }
-  };
+      try {
+        const reply = await saveLanguage(set.uuid, set.version, locale, body);
+        setSet((prev) => ({
+          ...prev,
+          version: reply.templateSetVersion,
+          languages: prev.languages.map((l) =>
+            l.locale === locale ? { ...l, content: reply.content } : l,
+          ),
+        }));
+        setEdits({});
+      } catch (error) {
+        refused(error);
+      }
+    });
 
   const addThisLanguage = async (next) => {
     if (!next) return;
@@ -159,37 +223,39 @@ const ConsentNoticeTemplateEditor = () => {
     }
   };
 
-  const saveThisStructure = async () => {
-    setMessage(undefined);
-    setStaleCopy(false);
-    let parsed;
-    try {
-      parsed = JSON.parse(structureText);
-    } catch (e) {
-      setMessage("The structure is not valid JSON");
-      return;
-    }
-    try {
-      const updated = await saveStructure(set.uuid, set.version, parsed);
-      setSet(updated);
-      setStructureText(formatted(updated.structure));
-    } catch (error) {
-      refused(error);
-    }
-  };
+  const saveThisStructure = () =>
+    whileBusy(async () => {
+      setMessage(undefined);
+      setStaleCopy(false);
+      let parsed;
+      try {
+        parsed = JSON.parse(structureText);
+      } catch (e) {
+        setMessage("The structure is not valid JSON");
+        return;
+      }
+      try {
+        const updated = await saveStructure(set.uuid, set.version, parsed);
+        setSet(updated);
+        setStructureText(formatted(updated.structure));
+      } catch (error) {
+        refused(error);
+      }
+    });
 
-  const release = async () => {
-    setConfirmingRelease(false);
-    setMessage(undefined);
-    setStaleCopy(false);
-    try {
-      const released = await releaseSet(set.uuid, set.version);
-      setSet(released);
-      setEdits({});
-    } catch (error) {
-      refused(error);
-    }
-  };
+  const release = () =>
+    whileBusy(async () => {
+      setConfirmingRelease(false);
+      setMessage(undefined);
+      setStaleCopy(false);
+      try {
+        const released = await releaseSet(set.uuid, set.version);
+        setSet(released);
+        setEdits({});
+      } catch (error) {
+        refused(error);
+      }
+    });
 
   const exportThisSet = async () => {
     setMessage(undefined);
@@ -201,18 +267,20 @@ const ConsentNoticeTemplateEditor = () => {
     }
   };
 
-  const startDraft = async () => {
-    const name = draftName;
-    setDraftName(undefined);
-    setMessage(undefined);
-    setStaleCopy(false);
-    try {
-      const created = await createDraftFrom(set.uuid, name);
-      navigate(`/admin/consentNoticeTemplates/${created.uuid}`);
-    } catch (error) {
-      refused(error);
-    }
-  };
+  const startDraft = () =>
+    whileBusy(async () => {
+      setMessage(undefined);
+      setDraftMessage(undefined);
+      setStaleCopy(false);
+      try {
+        const created = await createDraftFrom(set.uuid, draftName);
+        setDraftName(undefined);
+        navigate(`/admin/consentNoticeTemplates/${created.uuid}`);
+      } catch (error) {
+        // The dialog stays open with the typed name, and carries the reason.
+        setDraftMessage(refusalMessage(error));
+      }
+    });
 
   if (!set) {
     return (
@@ -257,7 +325,9 @@ const ConsentNoticeTemplateEditor = () => {
           severity="error"
           sx={{ mb: 2 }}
           action={
-            staleCopy ? <Button onClick={load}>Reload</Button> : undefined
+            staleCopy ? (
+              <Button onClick={() => load()}>Reload</Button>
+            ) : undefined
           }
         >
           {message}
@@ -266,12 +336,19 @@ const ConsentNoticeTemplateEditor = () => {
       )}
       <Box sx={{ mb: 2 }}>
         <Button onClick={exportThisSet}>Export</Button>
-        <Button onClick={() => setDraftName("")}>New draft</Button>
+        <Button
+          onClick={() => {
+            setDraftMessage(undefined);
+            setDraftName("");
+          }}
+        >
+          New draft
+        </Button>
         {!readOnly && (
           <Button
             variant="contained"
             onClick={() => setConfirmingRelease(true)}
-            disabled={dirty}
+            disabled={dirty || busy}
           >
             Release
           </Button>
@@ -317,7 +394,7 @@ const ConsentNoticeTemplateEditor = () => {
               variant="contained"
               sx={{ mt: 2 }}
               onClick={saveThisStructure}
-              disabled={!structureDirty}
+              disabled={!structureDirty || busy}
             >
               Save structure
             </Button>
@@ -376,36 +453,16 @@ const ConsentNoticeTemplateEditor = () => {
                   const missing = isBlank(saved[key]);
                   const shown = key in edits ? edits[key] : saved[key] || "";
                   return (
-                    <TableRow
+                    <WordingRow
                       key={key}
-                      data-key={key}
-                      data-missing={missing ? "true" : "false"}
-                    >
-                      <TableCell>{key}</TableCell>
-                      {!isEnglish && (
-                        <TableCell>{english[key] || ""}</TableCell>
-                      )}
-                      <TableCell>
-                        <TextField
-                          size="small"
-                          fullWidth
-                          multiline
-                          disabled={readOnly}
-                          value={shown}
-                          onChange={(e) =>
-                            setEdits({ ...edits, [key]: e.target.value })
-                          }
-                        />
-                        {missing && (
-                          <Chip
-                            size="small"
-                            color="warning"
-                            label="Missing"
-                            sx={{ ml: 1 }}
-                          />
-                        )}
-                      </TableCell>
-                    </TableRow>
+                      itemKey={key}
+                      missing={missing}
+                      showEnglish={!isEnglish}
+                      englishText={english[key] || ""}
+                      value={shown}
+                      readOnly={readOnly}
+                      onChange={changeWording}
+                    />
                   );
                 })}
               </TableBody>
@@ -416,7 +473,7 @@ const ConsentNoticeTemplateEditor = () => {
               <Button
                 variant="contained"
                 onClick={saveThisLanguage}
-                disabled={Object.keys(edits).length === 0}
+                disabled={Object.keys(edits).length === 0 || busy}
               >
                 Save language
               </Button>
@@ -437,7 +494,9 @@ const ConsentNoticeTemplateEditor = () => {
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setConfirmingRelease(false)}>Cancel</Button>
-          <Button onClick={release}>Yes, release</Button>
+          <Button onClick={release} disabled={busy}>
+            Yes, release
+          </Button>
         </DialogActions>
       </Dialog>
       <Dialog
@@ -446,6 +505,11 @@ const ConsentNoticeTemplateEditor = () => {
       >
         <DialogTitle>New draft from {set.name}</DialogTitle>
         <DialogContent>
+          {draftMessage && (
+            <Alert severity="error" sx={{ mb: 1 }}>
+              {draftMessage}
+            </Alert>
+          )}
           <TextField
             autoFocus
             margin="dense"
@@ -460,7 +524,7 @@ const ConsentNoticeTemplateEditor = () => {
           <Button onClick={() => setDraftName(undefined)}>Cancel</Button>
           <Button
             onClick={startDraft}
-            disabled={(draftName || "").trim() === ""}
+            disabled={(draftName || "").trim() === "" || busy}
           >
             Create draft
           </Button>

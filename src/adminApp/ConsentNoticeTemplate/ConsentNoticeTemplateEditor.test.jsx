@@ -9,8 +9,26 @@ const mockNavigate = jest.fn();
 jest.mock("common/utils/httpClient", () => ({
   httpClient: { fetchJson: jest.fn(), downloadFile: jest.fn() },
 }));
+let mockUuid = "set-1";
+const mockRenderCounts = {};
+// Counts how often each wording box (named by its aria-label) renders.
+jest.mock("@mui/material", () => {
+  const actual = jest.requireActual("@mui/material");
+  const React = require("react");
+  return {
+    ...actual,
+    TextField: React.forwardRef((props, ref) => {
+      const name =
+        props.slotProps &&
+        props.slotProps.htmlInput &&
+        props.slotProps.htmlInput["aria-label"];
+      if (name) mockRenderCounts[name] = (mockRenderCounts[name] || 0) + 1;
+      return React.createElement(actual.TextField, { ...props, ref });
+    }),
+  };
+});
 jest.mock("react-router-dom", () => ({
-  useParams: () => ({ uuid: "set-1" }),
+  useParams: () => ({ uuid: mockUuid }),
   useNavigate: () => mockNavigate,
 }));
 
@@ -95,6 +113,8 @@ const sentCalls = () =>
   );
 
 beforeEach(() => {
+  mockUuid = "set-1";
+  Object.keys(mockRenderCounts).forEach((k) => delete mockRenderCounts[k]);
   draft = makeDraft();
   httpClient.fetchJson.mockReset();
   httpClient.downloadFile.mockReset();
@@ -569,5 +589,168 @@ describe("ConsentNoticeTemplateEditor: release, and released sets read-only", ()
     assert.deepEqual(mockNavigate.mock.calls[0], [
       "/admin/consentNoticeTemplates/new-uuid",
     ]);
+  });
+});
+
+const deferred = () => {
+  let resolve;
+  let reject;
+  const promise = new Promise((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+};
+
+describe("ConsentNoticeTemplateEditor: review fixes", () => {
+  it("does not re-render the other rows when one row is typed into", async () => {
+    respond();
+    await open();
+    await typeInto(box("rights.ACCESS"), "A");
+    const before = { ...mockRenderCounts };
+    await typeInto(box("rights.ACCESS"), "Ac");
+    assert.equal(
+      mockRenderCounts["categories.SCREENING"],
+      before["categories.SCREENING"],
+    );
+    assert.equal(mockRenderCounts["notice.title"], before["notice.title"]);
+    assert.isAbove(mockRenderCounts["rights.ACCESS"], before["rights.ACCESS"]);
+  });
+
+  it("asks nothing on a language switch when only the structure is edited, and keeps the structure text", async () => {
+    respond();
+    await open();
+    await click(button("Structure"));
+    const area = container.querySelector('textarea[aria-label="Structure"]');
+    await typeInto(area, "{}");
+    await click(button("Wording"));
+    await choose(languagePicker(), "hi_IN");
+    assert.equal(window.confirm.mock.calls.length, 0);
+    assert.equal(languagePicker().value, "hi_IN");
+    await click(button("Structure"));
+    assert.equal(
+      container.querySelector('textarea[aria-label="Structure"]').value,
+      "{}",
+    );
+  });
+
+  it("asks and clears the wording when wording is edited", async () => {
+    respond();
+    await open();
+    await typeInto(box("notice.title"), "Changed");
+    await choose(languagePicker(), "hi_IN");
+    assert.equal(window.confirm.mock.calls.length, 1);
+    await choose(languagePicker(), "en");
+    assert.equal(box("notice.title").value, "Notice");
+  });
+
+  it("keeps the new draft dialog open with the typed name when the server refuses", async () => {
+    respond({
+      "POST /web/consentTemplateSet/set-1/draft": {
+        reject: {
+          status: 400,
+          message: "A template set named notice.v3 already exists",
+        },
+      },
+    });
+    await open();
+    await click(button("New draft"));
+    await typeInto(
+      document.body.querySelector("input[type=text]"),
+      "notice.v3",
+    );
+    await click(button("Create draft"));
+    assert.equal(
+      document.body.querySelector("input[type=text]").value,
+      "notice.v3",
+    );
+    assert.include(
+      document.body.textContent,
+      "A template set named notice.v3 already exists",
+    );
+    assert.equal(mockNavigate.mock.calls.length, 0);
+  });
+
+  it("ignores a slow load for a set that is no longer open", async () => {
+    const slow = deferred();
+    const other = { ...makeDraft(), uuid: "set-2", name: "other.v1" };
+    httpClient.fetchJson.mockImplementation(async (url) => {
+      if (url === "/web/consentTemplateSet/set-1")
+        return { json: await slow.promise };
+      if (url === "/web/consentTemplateSet/set-2") return { json: other };
+      throw new Error(`unexpected call ${url}`);
+    });
+    await open();
+    mockUuid = "set-2";
+    await open();
+    assert.include(text(), "other.v1");
+    await act(async () => slow.resolve(makeDraft()));
+    assert.include(text(), "other.v1");
+    assert.notInclude(text(), "notice.v2");
+  });
+
+  it("sends Save language once on a double click", async () => {
+    const pending = deferred();
+    httpClient.fetchJson.mockImplementation(async (url, options = {}) => {
+      if (options.method === "PUT") return { json: await pending.promise };
+      return { json: draft };
+    });
+    await open();
+    await choose(languagePicker(), "hi_IN");
+    await typeInto(box("rights.ACCESS"), "x");
+    const save = button("Save language");
+    await act(async () => {
+      save.click();
+    });
+    await act(async () => {
+      save.click();
+    });
+    assert.equal(sentCalls().length, 1);
+    await act(async () =>
+      pending.resolve({ content: {}, templateSetVersion: 4 }),
+    );
+  });
+
+  it("sends Save structure once on a double click", async () => {
+    const pending = deferred();
+    httpClient.fetchJson.mockImplementation(async (url, options = {}) => {
+      if (options.method === "PUT") return { json: await pending.promise };
+      return { json: draft };
+    });
+    await open();
+    await click(button("Structure"));
+    await typeInto(
+      container.querySelector('textarea[aria-label="Structure"]'),
+      "{}",
+    );
+    const save = button("Save structure");
+    await act(async () => {
+      save.click();
+    });
+    await act(async () => {
+      save.click();
+    });
+    assert.equal(sentCalls().length, 1);
+    await act(async () => pending.resolve({ ...draft, structure: {} }));
+  });
+
+  it("sends Create draft once on a double click", async () => {
+    const pending = deferred();
+    httpClient.fetchJson.mockImplementation(async (url, options = {}) => {
+      if (options.method === "POST") return { json: await pending.promise };
+      return { json: draft };
+    });
+    await open();
+    await click(button("New draft"));
+    await typeInto(document.body.querySelector("input[type=text]"), "n");
+    const create = button("Create draft");
+    await act(async () => {
+      create.click();
+    });
+    await act(async () => {
+      create.click();
+    });
+    assert.equal(sentCalls().length, 1);
+    await act(async () => pending.resolve({ uuid: "u" }));
   });
 });
