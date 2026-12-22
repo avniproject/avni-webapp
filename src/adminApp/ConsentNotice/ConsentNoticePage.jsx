@@ -68,6 +68,7 @@ const BlockerLine = ({ blocker }) => {
     </li>
   );
 };
+const NONE = [];
 const STATUS_NAMES = { draft: "Draft", live: "Live", superseded: "Replaced" };
 
 // The version the page opens: the draft when there is one, else the live version, else none.
@@ -85,7 +86,9 @@ const ConsentNoticePage = () => {
 
   const [modules, setModules] = useState();
   const [contact, setContact] = useState(null);
-  const [orgDataItems, setOrgDataItems] = useState([]);
+  const [orgDataItems, setOrgDataItems] = useState();
+  // What a failed load of the forms or data items said; Publish stays off because its checks need both.
+  const [loadError, setLoadError] = useState();
   const [versions, setVersions] = useState();
   const [notice, setNotice] = useState();
   const [edited, setEdited] = useState();
@@ -164,17 +167,20 @@ const ConsentNoticePage = () => {
     setOptions(undefined);
     setMessage(undefined);
     setChangeCheck(undefined);
+    setModules(undefined);
+    setOrgDataItems(undefined);
+    setLoadError(undefined);
     load(isStale);
     reportsApi
       .fetchOperationalModules()
       .then((json) => !isStale() && setModules(json))
-      .catch((error) => !isStale() && setMessage(refusalMessage(error)));
+      .catch((error) => !isStale() && setLoadError(refusalMessage(error)));
     getContact()
       .then((json) => !isStale() && setContact(json))
       .catch((error) => !isStale() && setMessage(refusalMessage(error)));
     listOrgDataItems()
       .then((items) => !isStale() && setOrgDataItems(items || []))
-      .catch((error) => !isStale() && setMessage(refusalMessage(error)));
+      .catch((error) => !isStale() && setLoadError(refusalMessage(error)));
     return () => {
       ignore = true;
     };
@@ -184,6 +190,8 @@ const ConsentNoticePage = () => {
     () => linkOptions(modules, subjectTypeUuid),
     [modules, subjectTypeUuid],
   );
+  // The publish checks need both lists; until they are in, nothing is checked against them.
+  const checksReady = !!modules && !!orgDataItems;
   const subjectTypeName =
     (offered.registration && offered.registration.name) || "";
   const isDraft = !!notice && notice.status === "draft";
@@ -249,7 +257,10 @@ const ConsentNoticePage = () => {
   const beginPublish = () =>
     whileBusy(async () => {
       clearMessages();
-      const found = publishBlockers(notice, contact, { offered, orgDataItems });
+      const found = publishBlockers(notice, contact, {
+        offered: checksReady ? offered : undefined,
+        orgDataItems,
+      });
       setBlockers(found);
       if (found.length > 0) return;
       const warnings = publishWarnings(notice, modules);
@@ -362,6 +373,11 @@ const ConsentNoticePage = () => {
           {staleCopy && " Reloading loses what you typed."}
         </Alert>
       )}
+      {loadError && (
+        <Alert severity="error" sx={{ mb: 2 }}>
+          {`Publishing is off because the forms or data items did not load: ${loadError}`}
+        </Alert>
+      )}
       {isDraft && contactChangedSince(changeCheck) && (
         <Alert severity="warning" sx={{ mb: 2 }}>
           {`The organisation's data protection contact changed after version ${contactChangedSince(changeCheck)} was published.`}
@@ -441,7 +457,7 @@ const ConsentNoticePage = () => {
                 <Button
                   variant="contained"
                   onClick={beginPublish}
-                  disabled={readOnly || dirty || busy}
+                  disabled={readOnly || dirty || busy || !checksReady}
                 >
                   Publish
                 </Button>
@@ -474,7 +490,7 @@ const ConsentNoticePage = () => {
             notice={edited}
             options={options}
             offered={offered}
-            orgDataItems={orgDataItems}
+            orgDataItems={orgDataItems || NONE}
             readOnly={readOnly}
             problems={problems}
             onChange={setEdited}

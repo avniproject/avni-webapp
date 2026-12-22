@@ -665,6 +665,48 @@ describe("ConsentNoticePage: publishing", () => {
     assert.equal(field("Version label").value, "2026.9.9");
   });
 
+  it("keeps Publish disabled until the data items and forms have loaded, and lists no false blockers", async () => {
+    const items = deferred();
+    const routes = routesFor();
+    routes["GET /web/consentPersonalDataItem"] = () => items.promise;
+    answer(routes);
+    await open();
+    assert.isTrue(buttonNamed("Publish").disabled);
+    await click(buttonNamed("Publish"));
+    assert.notInclude(text(), "can't be published yet");
+    assert.isFalse(dialogOpen());
+    await act(async () =>
+      items.resolve([
+        { uuid: "di1", name: "Ration shop visits", voided: false },
+      ]),
+    );
+    assert.isFalse(buttonNamed("Publish").disabled);
+    await click(buttonNamed("Publish"));
+    assert.notInclude(text(), "can't be published yet");
+    assert.isTrue(dialogOpen());
+  });
+
+  [
+    [
+      "data items",
+      "GET /web/consentPersonalDataItem",
+      "Could not load data items",
+    ],
+    ["forms", "GET /web/operationalModules/", "Could not load forms"],
+  ].forEach(([name, route, failure]) =>
+    it(`keeps Publish disabled and shows the error when the ${name} fail to load`, async () => {
+      const routes = routesFor();
+      routes[route] = new HttpError(failure, 500);
+      answer(routes);
+      await open();
+      assert.isTrue(buttonNamed("Publish").disabled);
+      assert.include(text(), failure);
+      await click(buttonNamed("Publish"));
+      assert.notInclude(text(), "can't be published yet");
+      assert.isFalse(dialogOpen());
+    }),
+  );
+
   it("without Edit consent notice, Publish is disabled", async () => {
     mockUserInfo = viewer;
     answer(routesFor());
