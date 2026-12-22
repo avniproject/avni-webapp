@@ -35,6 +35,7 @@ import PersonalDataItems from "../formDesigner/components/PersonalDataItems/Pers
 import PersonalDataItemCreate from "../formDesigner/components/PersonalDataItems/PersonalDataItemCreate";
 import PersonalDataItemEdit from "../formDesigner/components/PersonalDataItems/PersonalDataItemEdit";
 import PersonalDataItemShow from "../formDesigner/components/PersonalDataItems/PersonalDataItemShow";
+import ConsentNoticeList from "./ConsentNotice/ConsentNoticeList";
 import RelationshipTypeCreate from "../formDesigner/components/RelationshipTypes/RelationshipTypeCreate";
 import ChecklistDetails from "../formDesigner/views/ChecklistDetails";
 import RelationshipTypeList from "../formDesigner/components/RelationshipTypes/RelationshipTypeList";
@@ -196,6 +197,12 @@ const OrgManagerAppDesigner = ({ organisation, user, userInfo }) => {
         create={PersonalDataItemCreate}
         edit={PersonalDataItemEdit}
         show={PersonalDataItemShow}
+      />
+      {/* For everyone: the page itself is read-only without Edit consent notice. */}
+      <Resource
+        name="consentNotice"
+        options={{ label: "Consent Notices" }}
+        list={ConsentNoticeList}
       />
       <Resource
         name="relationshiptype"
