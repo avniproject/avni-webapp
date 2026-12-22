@@ -1,5 +1,6 @@
 import { assert } from "chai";
 import _ from "lodash";
+import { Form } from "openchs-models";
 import { FormTypeEntities, encounterFormTypes, programFormTypes } from "./constants";
 
 /**
@@ -103,5 +104,55 @@ describe("form type lists driving the mapping pickers", () => {
     assert.isTrue(_.includes(programFormTypes, FormTypeEntities.ProgramExit));
     assert.isFalse(_.includes(programFormTypes, FormTypeEntities.Encounter));
     assert.isFalse(_.includes(programFormTypes, FormTypeEntities.IndividualProfile));
+  });
+});
+
+/**
+ * avniproject/avni-webapp#1872 - an implementer can create Consent and Consent withdrawal forms. Both attach to a
+ * subject type only (avniproject/avni-server#1143), so neither joins the programme or visit type lists.
+ */
+describe("FormTypeEntities - Consent and Consent withdrawal", () => {
+  it("offers both types with the display names the forms list shows", () => {
+    assert.equal(FormTypeEntities.Consent.formType, "Consent");
+    assert.equal(FormTypeEntities.Consent.display, "Consent");
+    assert.equal(FormTypeEntities.ConsentWithdrawal.formType, "ConsentWithdrawal");
+    assert.equal(FormTypeEntities.ConsentWithdrawal.display, "Consent withdrawal");
+  });
+
+  // If the shared models were ever older than the consent release, Form.formTypes.Consent would be undefined and
+  // this would fail rather than letting an undefined form type match anything.
+  it("matches the form type names in the shared models", () => {
+    assert.isDefined(Form.formTypes.Consent);
+    assert.isDefined(Form.formTypes.ConsentWithdrawal);
+    assert.equal(FormTypeEntities.Consent.formType, Form.formTypes.Consent);
+    assert.equal(FormTypeEntities.ConsentWithdrawal.formType, Form.formTypes.ConsentWithdrawal);
+  });
+
+  it("gives the rule variables the consent lifecycle settled", () => {
+    assert.equal(FormTypeEntities.Consent.ruleVariableName, "consent");
+    assert.equal(FormTypeEntities.ConsentWithdrawal.ruleVariableName, "consentWithdrawal");
+  });
+
+  it("leaves both out of the programme and visit type lists, so only the subject type picker renders", () => {
+    [FormTypeEntities.Consent, FormTypeEntities.ConsentWithdrawal].forEach((formType) => {
+      assert.isDefined(formType);
+      assert.notInclude(encounterFormTypes, formType);
+      assert.notInclude(programFormTypes, formType);
+    });
+  });
+
+  it("includes both in the list the new-form dialog is built from", () => {
+    const formTypes = _.map(FormTypeEntities.getAllFormTypeInfo(), (x) => x.formType);
+
+    assert.include(formTypes, "Consent");
+    assert.include(formTypes, "ConsentWithdrawal");
+  });
+
+  it("knows both as consent forms, and nothing else", () => {
+    assert.isTrue(FormTypeEntities.isConsentForm(FormTypeEntities.Consent));
+    assert.isTrue(FormTypeEntities.isConsentForm(FormTypeEntities.ConsentWithdrawal));
+    assert.isFalse(FormTypeEntities.isConsentForm(FormTypeEntities.IndividualProfile));
+    assert.isFalse(FormTypeEntities.isConsentForm(FormTypeEntities.Approval));
+    assert.isFalse(FormTypeEntities.isConsentForm(undefined));
   });
 });

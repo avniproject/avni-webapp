@@ -32,6 +32,9 @@ export const FormTypeEntities = {
   // see entityApprovalStatus - the same relationship Task has to task.
   Approval: new FormTypeInfo("Approval", "Approval", "entityApprovalStatus"),
   Rejection: new FormTypeInfo("Rejection", "Rejection", "entityApprovalStatus"),
+  // Both attach to a subject type only (avniproject/avni-server#1143), so neither is in the programme or visit type lists below.
+  Consent: new FormTypeInfo("Consent", "Consent", "consent"),
+  ConsentWithdrawal: new FormTypeInfo("ConsentWithdrawal", "Consent withdrawal", "consentWithdrawal"),
 
   getFormTypeInfo(formType) {
     return _.find(allEntityForms, (entityFormInfo) => entityFormInfo.formType === formType);
@@ -57,6 +60,10 @@ export const FormTypeEntities = {
   // that can be attached to all four subject type / programme / visit type shapes.
   isApprovalDecisionForm(formTypeInfo) {
     return formTypeInfo === FormTypeEntities.Approval || formTypeInfo === FormTypeEntities.Rejection;
+  },
+
+  isConsentForm(formTypeInfo) {
+    return formTypeInfo === FormTypeEntities.Consent || formTypeInfo === FormTypeEntities.ConsentWithdrawal;
   },
 };
 
