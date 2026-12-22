@@ -51,7 +51,8 @@ const open = async () => act(async () => root.render(<ConsentNoticePage />));
 const text = () => container.textContent;
 const writeControls = () =>
   [...container.querySelectorAll("input, textarea, select")].filter(
-    (input) => input.type !== "hidden",
+    (input) =>
+      input.type !== "hidden" && input.getAttribute("aria-hidden") !== "true",
   );
 
 beforeEach(() => {
@@ -187,6 +188,7 @@ describe("ConsentNoticePage: tabs, the first draft and read-only", () => {
     assert.include(text(), "You do not have access to edit this notice");
     assert.isTrue(buttonNamed("Save").disabled);
     assert.isTrue(buttonNamed("Publish").disabled);
+    assert.isAbove(writeControls().length, 10);
     writeControls().forEach((input) =>
       assert.isTrue(input.disabled, input.getAttribute("aria-label")),
     );
@@ -210,6 +212,7 @@ describe("ConsentNoticePage: tabs, the first draft and read-only", () => {
     assert.isOk(buttonNamed("Clone"));
     assert.isUndefined(buttonNamed("Save"));
     assert.isUndefined(buttonNamed("Publish"));
+    assert.isAbove(writeControls().length, 10);
     writeControls().forEach((input) =>
       assert.isTrue(input.disabled, input.getAttribute("aria-label")),
     );

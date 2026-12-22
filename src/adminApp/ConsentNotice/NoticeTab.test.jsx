@@ -1,0 +1,273 @@
+import { act, useState } from "react";
+import { createRoot } from "react-dom/client";
+import { assert } from "chai";
+import NoticeTab from "./NoticeTab";
+import { linkOptions } from "./linkOptions";
+import {
+  PERSON,
+  draft,
+  operationalModules,
+  options,
+  purpose,
+} from "./fixtures";
+import {
+  buttonNamed,
+  choose,
+  click,
+  field,
+  menuOptions,
+  pick,
+  typeInto,
+} from "./pageTestKit";
+
+const mockRenderCounts = {};
+// Counts how often each text box (named by its aria-label) renders.
+jest.mock("@mui/material", () => {
+  const actual = jest.requireActual("@mui/material");
+  const React = require("react");
+  return {
+    ...actual,
+    TextField: React.forwardRef((props, ref) => {
+      const name =
+        props.slotProps &&
+        props.slotProps.htmlInput &&
+        props.slotProps.htmlInput["aria-label"];
+      if (name) mockRenderCounts[name] = (mockRenderCounts[name] || 0) + 1;
+      return React.createElement(actual.TextField, { ...props, ref });
+    }),
+  };
+});
+jest.mock("../../common/components/ToolTip", () => ({ ToolTip: () => null }));
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+
+const offered = linkOptions(operationalModules(), PERSON);
+const ownItems = [{ uuid: "di1", name: "Ration shop visits" }];
+// One copy, as the page keeps one in state, so unchanged rows can skip re-rendering.
+const theOptions = options();
+let container;
+let root;
+let latest;
+
+const Harness = ({ initial, readOnly = false, problems = [] }) => {
+  const [notice, setNotice] = useState(initial);
+  latest = notice;
+  return (
+    <NoticeTab
+      notice={notice}
+      options={theOptions}
+      offered={offered}
+      orgDataItems={ownItems}
+      readOnly={readOnly}
+      problems={problems}
+      onChange={setNotice}
+    />
+  );
+};
+
+const open = async (initial = draft(), props = {}) =>
+  act(async () =>
+    root.render(
+      <Harness key={JSON.stringify(initial)} initial={initial} {...props} />,
+    ),
+  );
+const optionTexts = (select) =>
+  [...select.querySelectorAll("option")].map((option) => option.textContent);
+const checkbox = (label) =>
+  container.querySelector(`input[type="checkbox"][aria-label="${label}"]`);
+const writeControls = () =>
+  [...container.querySelectorAll("input, textarea, select, button")].filter(
+    (input) =>
+      input.type !== "hidden" && input.getAttribute("aria-hidden") !== "true",
+  );
+
+beforeEach(() => {
+  Object.keys(mockRenderCounts).forEach((key) => delete mockRenderCounts[key]);
+  container = document.createElement("div");
+  document.body.appendChild(container);
+  root = createRoot(container);
+});
+
+afterEach(async () => {
+  await act(async () => root.unmount());
+  container.remove();
+});
+
+describe("NoticeTab", () => {
+  it("offers a purpose only its subject type's forms", async () => {
+    await open();
+    const offeredNames = await menuOptions("Purpose 1 forms");
+    assert.deepEqual(offeredNames, [
+      "Programme: Pregnancy",
+      "Encounter: Screening",
+      "Encounter: ANC (Pregnancy)",
+    ]);
+    assert.notInclude(offeredNames.join(), "Survey");
+    assert.notInclude(offeredNames.join(), "Visit");
+  });
+
+  it("links a purpose to a form with all three keys, two empty", async () => {
+    await open();
+    await pick("Purpose 1 forms", "Encounter: Screening");
+    assert.deepEqual(latest.purposes[0].links, [
+      { subjectTypeUuid: PERSON, programUuid: null, encounterTypeUuid: null },
+      {
+        subjectTypeUuid: null,
+        programUuid: null,
+        encounterTypeUuid: "et-screening",
+      },
+    ]);
+  });
+
+  it("names every option with Avni's English label", async () => {
+    await open();
+    assert.deepEqual(optionTexts(field("Purpose 1 category")), [
+      "Choose a category",
+      "Screening and early detection",
+      "Referral and follow-up",
+    ]);
+    assert.deepEqual(optionTexts(field("Recipient 1 type")), [
+      "Choose a type",
+      "Health care providers",
+      "Government departments",
+    ]);
+    assert.deepEqual(optionTexts(field("Unit")), [
+      "Choose a unit",
+      "months",
+      "years",
+    ]);
+    assert.deepEqual(optionTexts(field("Counted from")), [
+      "Choose when it starts",
+      "the last visit",
+      "registration",
+    ]);
+    assert.deepEqual(optionTexts(field("Withdrawal effect")), [
+      "Choose what happens",
+      "we stop collecting new information and stop services",
+      "we stop collecting new information",
+    ]);
+    assert.isOk(checkbox("Tell the field worker"));
+    assert.isOk(checkbox("Phone us"));
+    assert.deepEqual(await menuOptions("Purpose 1 Avni data items"), [
+      "Phone number",
+    ]);
+    assert.deepEqual(await menuOptions("Purpose 1 organisation data items"), [
+      "Ration shop visits",
+    ]);
+  });
+
+  it("hides a retired option from new picks, and marks it where already chosen", async () => {
+    await open();
+    assert.deepEqual(await menuOptions("Purpose 1 tags"), []);
+    await open(draft({ purposes: [purpose({ tagCodes: ["OLD_TAG"] })] }));
+    assert.include(
+      container.textContent,
+      "Old tag (retired; use Photos are taken)",
+    );
+  });
+
+  it("keeps the always-on channel ticked", async () => {
+    await open(draft({ withdrawalChannels: ["PHONE"] }));
+    const fieldWorker = checkbox("Tell the field worker");
+    assert.isTrue(fieldWorker.checked);
+    assert.isTrue(fieldWorker.disabled);
+    await click(fieldWorker);
+    assert.isTrue(checkbox("Tell the field worker").checked);
+    await click(checkbox("Phone us"));
+    assert.deepEqual(latest.withdrawalChannels, ["FIELD_WORKER"]);
+  });
+
+  it("stops the detail at 160 characters, and counts them", async () => {
+    await open();
+    await typeInto(field("Purpose 1 detail"), "x".repeat(161));
+    assert.equal(latest.purposes[0].detail.length, 160);
+    assert.include(container.textContent, "160/160");
+  });
+
+  it("says reply days must be from 1 to 90", async () => {
+    await open();
+    await typeInto(field("Reply days"), "0");
+    assert.include(container.textContent, "Reply days must be from 1 to 90");
+    await typeInto(field("Reply days"), "91");
+    assert.include(container.textContent, "Reply days must be from 1 to 90");
+    await typeInto(field("Reply days"), "90");
+    assert.notInclude(container.textContent, "Reply days must be from 1 to 90");
+    assert.strictEqual(latest.replyDays, 90);
+  });
+
+  it("keeps retention a whole number of the chosen unit", async () => {
+    await open();
+    await typeInto(field("Keep for"), "18");
+    await choose(field("Unit"), "MONTHS");
+    await choose(field("Counted from"), "REGISTRATION");
+    assert.strictEqual(latest.retentionCount, 18);
+    assert.equal(latest.retentionUnit, "MONTHS");
+    assert.equal(latest.retentionTrigger, "REGISTRATION");
+    await typeInto(field("Keep for"), "");
+    assert.isNull(latest.retentionCount);
+  });
+
+  it("adds a purpose with its own id, and removes one from the recipients that served it", async () => {
+    await open();
+    await click(buttonNamed("Add purpose"));
+    assert.equal(latest.purposes.length, 2);
+    const added = latest.purposes[1];
+    assert.match(added.uuid, /^[0-9a-f-]{36}$/);
+    assert.deepEqual(
+      { ...added, uuid: undefined },
+      {
+        uuid: undefined,
+        name: "",
+        categoryCode: null,
+        detail: null,
+        displayOrder: 1,
+        dataItemCodes: [],
+        orgDataItemUuids: [],
+        tagCodes: [],
+        links: [],
+      },
+    );
+    await click(container.querySelector('[aria-label="Remove purpose 1"]'));
+    assert.deepEqual(
+      latest.purposes.map((p) => p.uuid),
+      [added.uuid],
+    );
+    assert.deepEqual(latest.recipients[0].purposeUuids, []);
+  });
+
+  it("edits a recipient's type, names and purposes", async () => {
+    await open();
+    await choose(field("Recipient 1 type"), "GOVERNMENT");
+    await typeInto(field("Recipient 1 names"), "District health office");
+    assert.equal(latest.recipients[0].typeCode, "GOVERNMENT");
+    assert.equal(latest.recipients[0].names, "District health office");
+    await click(buttonNamed("Add recipient"));
+    assert.equal(latest.recipients.length, 2);
+    assert.deepEqual(await menuOptions("Recipient 2 purposes"), [
+      "Screening and early detection",
+    ]);
+  });
+
+  it("re-renders only the purpose being typed in", async () => {
+    await open(
+      draft({
+        purposes: [purpose(), purpose({ uuid: "p2", name: "Referral" })],
+      }),
+    );
+    const before = mockRenderCounts["Purpose 2 name"];
+    await typeInto(field("Purpose 1 name"), "Screening");
+    assert.equal(latest.purposes[0].name, "Screening");
+    assert.equal(mockRenderCounts["Purpose 2 name"], before);
+  });
+
+  it("lets nothing change when read-only", async () => {
+    await open(draft(), { readOnly: true });
+    assert.isAbove(writeControls().length, 10);
+    writeControls().forEach((control) =>
+      assert.isTrue(
+        control.disabled,
+        control.getAttribute("aria-label") || control.textContent,
+      ),
+    );
+  });
+});
