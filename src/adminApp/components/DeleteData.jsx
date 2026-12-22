@@ -5,7 +5,7 @@ import {
   Checkbox,
   Button,
   Modal,
-  TextField
+  TextField,
 } from "@mui/material";
 import { useEffect, useState, Fragment } from "react";
 import { get } from "lodash";
@@ -22,15 +22,15 @@ const StyledModalContent = styled(Grid)(({ theme }) => ({
   boxShadow: theme.shadows[5],
   padding: theme.spacing(2, 4, 3),
   top: "25%",
-  left: "30%"
+  left: "30%",
 }));
 
 const StyledDeleteButton = styled(Button)({
-  backgroundColor: "red"
+  backgroundColor: "red",
 });
 
 const StyledWarningIcon = styled(Warning)({
-  fontSize: "40px"
+  fontSize: "40px",
 });
 
 export const DeleteData = ({
@@ -39,7 +39,7 @@ export const DeleteData = ({
   orgName,
   hasOrgMetadataDeletionPrivilege,
   hasOrgAdminConfigDeletionPrivilege,
-  setDataDeletedIndicator
+  setDataDeletedIndicator,
 }) => {
   const [deleteMetadata, setDeleteMetadata] = useState(false);
   const [deleteAdminConfig, setDeleteAdminConfig] = useState(false);
@@ -59,7 +59,7 @@ export const DeleteData = ({
   const deleteMetadataMessage =
     "Delete all Metadata (such as subject types, encounter types and form definitions) except admin related configurations";
   const deleteAdminConfigurationMessage =
-    "Delete all admin configurations except Administrators";
+    "Delete all admin configurations except Administrators and the data protection contact";
   const deleteClientDataMessage =
     "This only deletes data from the server database. Please make sure you delete data from the field app manually.";
 
@@ -68,27 +68,29 @@ export const DeleteData = ({
     setLoading(true);
     http
       .delete(
-        `/implementation/delete?deleteMetadata=${deleteMetadata}&deleteAdminConfig=${deleteAdminConfig}`
+        `/implementation/delete?deleteMetadata=${deleteMetadata}&deleteAdminConfig=${deleteAdminConfig}`,
       )
-      .then(res => {
+      .then((res) => {
         if (res.status === 200) {
-          setDataDeletedIndicator(prevValue => !prevValue);
+          setDataDeletedIndicator((prevValue) => !prevValue);
           setLoading(false);
           setMessage({
             title: "Successfully deleted data",
-            content: deleteClientDataMessage
+            content: deleteClientDataMessage,
           });
           setShowAlert(true);
         }
       })
-      .catch(error => {
+      .catch((error) => {
         setLoading(false);
-        const errorMessage = `${get(error, "response.data") ||
+        const errorMessage = `${
+          get(error, "response.data") ||
           get(error, "message") ||
-          "unknown error"}`;
+          "unknown error"
+        }`;
         setMessage({
           title: `Error occurred while deleting data`,
-          content: errorMessage
+          content: errorMessage,
         });
         setShowAlert(true);
       });
@@ -98,7 +100,7 @@ export const DeleteData = ({
     <Fragment>
       <Modal
         onClose={MuiComponentHelper.getDialogClosingHandler(() =>
-          setOpenModal(false)
+          setOpenModal(false),
         )}
         open={openModal}
       >
@@ -116,7 +118,9 @@ export const DeleteData = ({
                 control={
                   <Checkbox
                     checked={deleteMetadata}
-                    onChange={event => setDeleteMetadata(event.target.checked)}
+                    onChange={(event) =>
+                      setDeleteMetadata(event.target.checked)
+                    }
                     name="deleteMetadata"
                     color="primary"
                   />
@@ -131,7 +135,7 @@ export const DeleteData = ({
                 control={
                   <Checkbox
                     checked={deleteAdminConfig}
-                    onChange={event =>
+                    onChange={(event) =>
                       setDeleteAdminConfig(event.target.checked)
                     }
                     name="deleteAdminConfig"
@@ -146,7 +150,7 @@ export const DeleteData = ({
             <TextField
               fullWidth
               helperText="Please enter organisation name to proceed"
-              onChange={event => setConfirmText(event.target.value)}
+              onChange={(event) => setConfirmText(event.target.value)}
             />
           </Grid>
           <Grid container spacing={3}>
