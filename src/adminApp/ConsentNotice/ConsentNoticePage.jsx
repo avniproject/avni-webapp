@@ -17,6 +17,7 @@ import { Privilege } from "openchs-models";
 import UserInfo from "../../common/model/UserInfo";
 import reportsApi from "../../reports/api";
 import {
+  cloneVersion,
   createDraft,
   getChanges,
   getContact,
@@ -42,6 +43,16 @@ const NOT_SAVED =
 const DISCARD = "Discard unsaved changes?";
 const ORGANISATION_DETAILS = "Organisation Details";
 const ORGANISATION_DETAILS_PATH = "#/admin/organisationDetails";
+
+// The live version's label when the change list says the contact changed since it was published.
+const contactChangedSince = (changeCheck) => {
+  const answer = changeCheck && changeCheck.changes;
+  return answer &&
+    answer.liveVersionLabel &&
+    (answer.changes || []).some((change) => change.kind === "contactChanged")
+    ? answer.liveVersionLabel
+    : undefined;
+};
 
 // A contact blocker links to where the contact is filled in.
 const BlockerLine = ({ blocker }) => {
@@ -85,6 +96,8 @@ const ConsentNoticePage = () => {
   const [blockers, setBlockers] = useState([]);
   // While the publish dialog is open: {changes | changesError, warnings, error, stale}.
   const [publishing, setPublishing] = useState();
+  // What changed since the live version, read when a draft opens: {changes} or {error}. Drives the contact banner.
+  const [changeCheck, setChangeCheck] = useState();
   const [busy, setBusy] = useState(false);
 
   // Runs a request with the buttons that send it disabled, so a double click sends once.
@@ -127,6 +140,14 @@ const ConsentNoticePage = () => {
         if (isStale()) return;
         setOptions(ownOptions);
         showVersion(tree);
+        setChangeCheck(undefined);
+        if (tree.status !== "draft") return;
+        try {
+          const changes = await getChanges(tree.uuid);
+          if (!isStale()) setChangeCheck({ changes });
+        } catch (error) {
+          if (!isStale()) setChangeCheck({ error: refusalMessage(error) });
+        }
       } catch (error) {
         if (!isStale()) setMessage(refusalMessage(error));
       }
@@ -141,6 +162,7 @@ const ConsentNoticePage = () => {
     showVersion(undefined);
     setOptions(undefined);
     setMessage(undefined);
+    setChangeCheck(undefined);
     load(isStale);
     reportsApi
       .fetchOperationalModules()
@@ -255,6 +277,18 @@ const ConsentNoticePage = () => {
     reload();
   };
 
+  const clone = () =>
+    whileBusy(async () => {
+      clearMessages();
+      try {
+        await cloneVersion(notice.uuid);
+        await load();
+      } catch (error) {
+        setMessage(refusalMessage(error));
+        if (isDraftExistsRefusal(error)) await load();
+      }
+    });
+
   const start = () =>
     whileBusy(async () => {
       setMessage(undefined);
@@ -263,6 +297,7 @@ const ConsentNoticePage = () => {
         setVersions((prev) => [created, ...(prev || [])]);
         setOptions(await getOptions(created.templateSetUuid));
         showVersion(created);
+        setChangeCheck(undefined);
       } catch (error) {
         setMessage(refusalMessage(error));
         if (isDraftExistsRefusal(error)) await load();
@@ -311,6 +346,16 @@ const ConsentNoticePage = () => {
         >
           {message}
           {staleCopy && " Reloading loses what you typed."}
+        </Alert>
+      )}
+      {isDraft && contactChangedSince(changeCheck) && (
+        <Alert severity="warning" sx={{ mb: 2 }}>
+          {`The organisation's data protection contact changed after version ${contactChangedSince(changeCheck)} was published.`}
+        </Alert>
+      )}
+      {isDraft && changeCheck && changeCheck.error && (
+        <Alert severity="warning" sx={{ mb: 2 }}>
+          {`Could not check what changed since the live version: ${changeCheck.error}`}
         </Alert>
       )}
       {blockers.length > 0 && (
@@ -394,7 +439,11 @@ const ConsentNoticePage = () => {
               </>
             )}
             {!isDraft && !hasDraft && (
-              <Button variant="contained" disabled={!canEdit || busy}>
+              <Button
+                variant="contained"
+                onClick={clone}
+                disabled={!canEdit || busy}
+              >
                 Clone
               </Button>
             )}

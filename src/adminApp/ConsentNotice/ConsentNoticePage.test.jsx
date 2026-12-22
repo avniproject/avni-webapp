@@ -14,6 +14,7 @@ import {
   editor,
   field,
   live,
+  noChanges,
   routesFor,
   sent,
   summaryOf,
@@ -627,5 +628,120 @@ describe("ConsentNoticePage: publishing", () => {
     answer(routesFor());
     await open();
     assert.isTrue(buttonNamed("Publish").disabled);
+  });
+});
+
+describe("ConsentNoticePage: cloning and the contact banner", () => {
+  const CLONE = "POST /web/consentNoticeVersion/v1/clone";
+  const LIST = `GET /web/consentNoticeVersion?subjectTypeUuid=${PERSON}`;
+  const cloned = (routes) => () => {
+    routes[LIST] = [summaryOf(draft()), summaryOf(live())];
+    return summaryOf(draft());
+  };
+
+  it("clones a published version into a new draft and opens it to edit", async () => {
+    const routes = routesFor({ versions: [summaryOf(live())] });
+    routes[CLONE] = cloned(routes);
+    answer(routes);
+    await open();
+    await click(buttonNamed("Clone"));
+    assert.deepEqual(sent(), [
+      {
+        method: "POST",
+        url: "/web/consentNoticeVersion/v1/clone",
+        body: undefined,
+      },
+    ]);
+    assert.isOk(buttonNamed("Save"));
+    assert.isFalse(field("Purpose 1 name").disabled);
+    assert.isUndefined(buttonNamed("Clone"));
+  });
+
+  it("clones once on a double click", async () => {
+    const reply = deferred();
+    const routes = routesFor({ versions: [summaryOf(live())] });
+    routes[CLONE] = () => reply.promise;
+    answer(routes);
+    await open();
+    await click(buttonNamed("Clone"));
+    await click(buttonNamed("Clone"));
+    await act(async () => reply.resolve(new HttpError("stop", 400)));
+    assert.equal(sent().length, 1);
+  });
+
+  it("opens the draft someone else made, when the server says one already exists", async () => {
+    const routes = routesFor({ versions: [summaryOf(live())] });
+    routes[CLONE] = () => {
+      routes[LIST] = [summaryOf(draft()), summaryOf(live())];
+      return new HttpError(
+        "A draft already exists for Person (version 2). Open it, or publish it first",
+        400,
+      );
+    };
+    answer(routes);
+    await open();
+    await click(buttonNamed("Clone"));
+    assert.include(text(), "A draft already exists for Person (version 2)");
+    assert.isOk(buttonNamed("Save"));
+  });
+
+  it("shows any other refusal to clone", async () => {
+    const routes = routesFor({ versions: [summaryOf(live())] });
+    routes[CLONE] = new HttpError("No released consent template set", 404);
+    answer(routes);
+    await open();
+    await click(buttonNamed("Clone"));
+    assert.include(text(), "No released consent template set");
+  });
+
+  it("says when the contact changed after the live version was published", async () => {
+    answer(
+      routesFor({
+        changes: {
+          ...noChanges(),
+          changes: [
+            {
+              kind: "contactChanged",
+              elementUuid: null,
+              needsFreshConsent: false,
+              text: "The data protection contact changed",
+            },
+          ],
+        },
+      }),
+    );
+    await open();
+    assert.include(
+      text(),
+      "The organisation's data protection contact changed after version 2026.1.0 was published.",
+    );
+  });
+
+  it("shows no contact banner when the contact is unchanged, or there is no live version", async () => {
+    answer(routesFor());
+    await open();
+    assert.notInclude(text(), "data protection contact changed");
+  });
+
+  it("says when it could not check for a contact change", async () => {
+    const routes = routesFor();
+    routes["GET /web/consentNoticeVersion/v2/changes"] = new HttpError(
+      "Notice version v2 not found",
+      404,
+    );
+    answer(routes);
+    await open();
+    assert.include(
+      text(),
+      "Could not check what changed since the live version: Notice version v2 not found",
+    );
+    assert.isOk(buttonNamed("Save"));
+  });
+
+  it("reads no changes for a published version", async () => {
+    answer(routesFor({ versions: [summaryOf(live())] }));
+    await open();
+    const urls = httpClient.fetchJson.mock.calls.map(([url]) => url);
+    assert.notInclude(urls.join(" "), "/changes");
   });
 });
