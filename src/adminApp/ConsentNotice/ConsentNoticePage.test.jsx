@@ -284,6 +284,34 @@ describe("ConsentNoticePage: saving the whole notice", () => {
     ]);
   });
 
+  it("ignores a save answer that arrives after the page moved to another subject type", async () => {
+    const reply = deferred();
+    const routes = routesFor();
+    routes[PUT] = () => reply.promise;
+    routes[`GET /web/consentNoticeVersion?subjectTypeUuid=${HOUSEHOLD}`] = [];
+    answer(routes);
+    await open();
+    await typeInto(field("Purpose 1 name"), "Screening");
+    await click(buttonNamed("Save"));
+    mockSubjectTypeUuid = HOUSEHOLD;
+    await open();
+    await act(async () => reply.resolve(savedReply(draft())));
+    assert.include(text(), "No notice yet");
+    assert.isUndefined(buttonNamed("Save"));
+  });
+
+  it("clears the publish blockers when the subject type changes", async () => {
+    const routes = routesFor({ theContact: null });
+    routes[`GET /web/consentNoticeVersion?subjectTypeUuid=${HOUSEHOLD}`] = [];
+    answer(routes);
+    await open();
+    await click(buttonNamed("Publish"));
+    assert.include(text(), "can't be published yet");
+    mockSubjectTypeUuid = HOUSEHOLD;
+    await open();
+    assert.notInclude(text(), "can't be published yet");
+  });
+
   it("always sends the always-on withdrawal channel it shows ticked", async () => {
     const routes = routesFor({
       trees: { v2: draft({ withdrawalChannels: ["PHONE"] }) },

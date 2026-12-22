@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isEqual } from "lodash";
 import { useNavigate, useParams } from "react-router-dom";
 import { useSelector } from "react-redux";
@@ -104,6 +104,14 @@ const ConsentNoticePage = () => {
   const [changeCheck, setChangeCheck] = useState();
   const [busy, setBusy] = useState(false);
 
+  // Every request takes a guard when it starts; the guard reads stale once the page has moved to another subject
+  // type or closed, so a late answer for the old one is dropped. One count serves them all.
+  const generation = useRef(0);
+  const guard = () => {
+    const started = generation.current;
+    return () => generation.current !== started;
+  };
+
   // Runs a request with the buttons that send it disabled, so a double click sends once.
   const whileBusy = async (action) => {
     if (busy) return;
@@ -160,8 +168,14 @@ const ConsentNoticePage = () => {
   );
 
   useEffect(() => {
-    let ignore = false;
-    const isStale = () => ignore;
+    generation.current += 1;
+    const isStale = guard();
+    setBusy(false);
+    setBlockers([]);
+    setPublishing(undefined);
+    setProblems([]);
+    setStaleCopy(false);
+    setDomain("");
     setVersions(undefined);
     showVersion(undefined);
     setOptions(undefined);
@@ -182,8 +196,9 @@ const ConsentNoticePage = () => {
       .then((items) => !isStale() && setOrgDataItems(items || []))
       .catch((error) => !isStale() && setLoadError(refusalMessage(error)));
     return () => {
-      ignore = true;
+      generation.current += 1;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [load, showVersion]);
 
   const offered = useMemo(
@@ -239,17 +254,19 @@ const ConsentNoticePage = () => {
       whole.withdrawalChannels = [
         ...new Set([...alwaysOn, ...(whole.withdrawalChannels || [])]),
       ];
+      const isStale = guard();
       try {
-        showVersion(await saveVersion(notice.uuid, whole));
+        const saved = await saveVersion(notice.uuid, whole);
+        if (!isStale()) showVersion(saved);
       } catch (error) {
-        refused(error);
+        if (!isStale()) refused(error);
       }
     });
 
   const reload = () =>
     whileBusy(async () => {
       clearMessages();
-      await load();
+      await load(guard());
     });
 
   // Anything blocking is listed and no dialog opens. Otherwise the dialog opens with what changed since the live
@@ -264,10 +281,13 @@ const ConsentNoticePage = () => {
       setBlockers(found);
       if (found.length > 0) return;
       const warnings = publishWarnings(notice, modules);
+      const isStale = guard();
       try {
-        setPublishing({ changes: await getChanges(notice.uuid), warnings });
+        const changes = await getChanges(notice.uuid);
+        if (!isStale()) setPublishing({ changes, warnings });
       } catch (error) {
-        setPublishing({ changesError: refusalMessage(error), warnings });
+        if (!isStale())
+          setPublishing({ changesError: refusalMessage(error), warnings });
       }
     });
 
@@ -277,14 +297,17 @@ const ConsentNoticePage = () => {
       setPublishing((prev) =>
         prev ? { ...prev, error: undefined, stale: false } : prev,
       );
+      const isStale = guard();
       try {
         await publishVersion(notice.uuid, {
           ...choice,
           version: notice.version,
         });
+        if (isStale()) return;
         setPublishing(undefined);
-        await load();
+        await load(isStale);
       } catch (error) {
+        if (isStale()) return;
         setPublishing((prev) =>
           prev
             ? {
@@ -305,27 +328,34 @@ const ConsentNoticePage = () => {
   const clone = () =>
     whileBusy(async () => {
       clearMessages();
+      const isStale = guard();
       try {
         await cloneVersion(notice.uuid);
-        await load();
+        await load(isStale);
       } catch (error) {
+        if (isStale()) return;
         setMessage(refusalMessage(error));
-        if (isDraftExistsRefusal(error)) await load();
+        if (isDraftExistsRefusal(error)) await load(isStale);
       }
     });
 
   const start = () =>
     whileBusy(async () => {
       setMessage(undefined);
+      const isStale = guard();
       try {
         const created = await createDraft(subjectTypeUuid, domain);
+        if (isStale()) return;
         setVersions((prev) => [created, ...(prev || [])]);
-        setOptions(await getOptions(created.templateSetUuid));
+        const ownOptions = await getOptions(created.templateSetUuid);
+        if (isStale()) return;
+        setOptions(ownOptions);
         showVersion(created);
         setChangeCheck(undefined);
       } catch (error) {
+        if (isStale()) return;
         setMessage(refusalMessage(error));
-        if (isDraftExistsRefusal(error)) await load();
+        if (isDraftExistsRefusal(error)) await load(isStale);
       }
     });
 
