@@ -59,8 +59,9 @@ ifndef password
 endif
 	$(if $(password),$(eval token:=$(shell node scripts/token.js '$(server):$(port)' $(username) $(password))))
 
+# @ keeps make from printing the command: CircleCI logs are public and the command carries the token (avni-server#1108)
 upload = \
-	curl -X POST $(server):$(port)/$(1) -d $(2)  \
+	@echo "Uploading $(2)"; curl -X POST $(server):$(port)/$(1) -d $(2)  \
 		-H "Content-Type: application/json"  \
 		-H "USER-NAME: admin"  \
 		-H "AUTH-TOKEN: $(token)"
