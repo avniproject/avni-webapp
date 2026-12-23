@@ -236,6 +236,44 @@ describe("Enable ABHA switch", () => {
   });
 });
 
+describe("A save the server refuses", () => {
+  const sharingSwitch = () =>
+    container.querySelector('input[name="Share health records through ABDM"]');
+  const reason =
+    "ABDM cannot be turned on: this organisation has no Eka settings.";
+
+  // On without Eka settings, ABHA still shows the sharing switch, which the server will not turn on.
+  it("shows the server's reason and leaves the switch off", async () => {
+    httpClient.put.mockRejectedValue({
+      message: "Request failed with status code 400",
+      response: { status: 400, data: { message: reason } },
+    });
+    await openSettings({ enableAbha: true });
+    await click(sharingSwitch());
+    expect(document.body.textContent).toContain(reason);
+    expect(sharingSwitch().checked).toBe(false);
+  });
+
+  it("says so when the server gives no reason, and stops saying it once a save works", async () => {
+    httpClient.put.mockRejectedValueOnce({
+      message: "Request failed with status code 400",
+      response: { status: 400, data: "" },
+    });
+    await openSettings({});
+    await click(clinicSharingSwitch());
+    expect(document.body.textContent).toContain(
+      "Request failed with status code 400",
+    );
+
+    httpClient.put.mockResolvedValueOnce(
+      savedAs({ enableClinicSharing: true }),
+    );
+    await click(clinicSharingSwitch());
+    expect(document.body.textContent).not.toContain("Request failed");
+    expect(clinicSharingSwitch().checked).toBe(true);
+  });
+});
+
 describe("Share health records through ABDM switch", () => {
   const sharingSwitch = () =>
     container.querySelector('input[name="Share health records through ABDM"]');
