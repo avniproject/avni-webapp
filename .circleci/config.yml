@@ -124,6 +124,7 @@ jobs:
   app_test:
     docker:
       - image: cimg/node:24.4.1
+    resource_class: large
 
     working_directory: ~/openchs-webapp
 
