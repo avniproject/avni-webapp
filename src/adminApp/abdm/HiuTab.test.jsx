@@ -175,26 +175,25 @@ describe("HIU · a patient the user may not view", () => {
     artefacts: [],
     ...more,
   });
-  const row = (uuid) =>
-    [...container.querySelectorAll("tbody tr")].find((tr) =>
-      tr.textContent.includes(`${uuid}@abdm`),
-    );
+  const rows = () => [...container.querySelectorAll("tbody tr")];
 
   it("is not called unregistered, and their records cannot be opened", async () => {
     api.getConsentRequests.mockResolvedValue([
-      request("hidden", { patientHidden: true }),
+      request("hidden", { patientHidden: true, abhaAddress: null }),
       request("elsewhere", { patientHidden: false }),
     ]);
 
     await render(<HiuTab onViewRecords={() => {}} />);
 
-    expect(row("hidden").textContent).toContain(
+    const [hidden, elsewhere] = rows();
+    expect(hidden.textContent).toContain(
       "You do not have access to this patient",
     );
-    expect(row("hidden").textContent).not.toContain("Not registered here");
-    expect(row("hidden").querySelector("button").disabled).toBe(true);
-    expect(row("elsewhere").textContent).toContain("Not registered here");
-    expect(row("elsewhere").querySelector("button").disabled).toBe(false);
+    expect(hidden.textContent).not.toContain("Not registered here");
+    expect(hidden.querySelector("button").disabled).toBe(true);
+    expect(elsewhere.textContent).toContain("Not registered here");
+    expect(elsewhere.textContent).toContain("elsewhere@abdm");
+    expect(elsewhere.querySelector("button").disabled).toBe(false);
   });
 });
 
