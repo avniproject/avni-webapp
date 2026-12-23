@@ -670,7 +670,11 @@ export const HiuTab = ({ onViewRecords }) => {
             <TableRow key={r.uuid}>
               <TableCell>{fmt(r.createdAt)}</TableCell>
               <TableCell>
-                <div>{r.patientName || "Not registered here"}</div>
+                <div>
+                  {r.patientHidden
+                    ? "You do not have access to this patient"
+                    : r.patientName || "Not registered here"}
+                </div>
                 {r.abhaNumber && <div>{r.abhaNumber}</div>}
                 <div>{r.abhaAddress}</div>
               </TableCell>
@@ -704,6 +708,7 @@ export const HiuTab = ({ onViewRecords }) => {
                 <Button
                   size="small"
                   variant="outlined"
+                  disabled={r.patientHidden === true}
                   onClick={() => onViewRecords(r)}
                 >
                   View records

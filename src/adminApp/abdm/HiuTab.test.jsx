@@ -164,6 +164,40 @@ describe("HIU · Request records", () => {
   });
 });
 
+describe("HIU · a patient the user may not view", () => {
+  const request = (uuid, more) => ({
+    uuid,
+    abhaAddress: `${uuid}@abdm`,
+    purposeCode: "CAREMGT",
+    hiTypes: [],
+    status: "GRANTED",
+    statusHistory: [],
+    artefacts: [],
+    ...more,
+  });
+  const row = (uuid) =>
+    [...container.querySelectorAll("tbody tr")].find((tr) =>
+      tr.textContent.includes(`${uuid}@abdm`),
+    );
+
+  it("is not called unregistered, and their records cannot be opened", async () => {
+    api.getConsentRequests.mockResolvedValue([
+      request("hidden", { patientHidden: true }),
+      request("elsewhere", { patientHidden: false }),
+    ]);
+
+    await render(<HiuTab onViewRecords={() => {}} />);
+
+    expect(row("hidden").textContent).toContain(
+      "You do not have access to this patient",
+    );
+    expect(row("hidden").textContent).not.toContain("Not registered here");
+    expect(row("hidden").querySelector("button").disabled).toBe(true);
+    expect(row("elsewhere").textContent).toContain("Not registered here");
+    expect(row("elsewhere").querySelector("button").disabled).toBe(false);
+  });
+});
+
 describe("HIU · a request Eka gave no clear answer to", () => {
   it("shows the request as UNKNOWN with the reason", async () => {
     api.getConsentRequests.mockResolvedValue([
