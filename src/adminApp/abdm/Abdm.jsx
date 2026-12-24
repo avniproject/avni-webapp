@@ -502,6 +502,9 @@ export const HiuTab = ({ onViewRecords }) => {
   });
   const [requests, setRequests] = useState([]);
   const [err, setErr] = useState(null);
+  const [requesting, setRequesting] = useState(false);
+  // Read at the click, so a second click before the button greys out does not ask the patient twice.
+  const requestOut = useRef(false);
   const poll = usePoll();
   const load = useCallback(
     () =>
@@ -539,6 +542,9 @@ export const HiuTab = ({ onViewRecords }) => {
     form.requesterName.trim() !== "" &&
     form.requesterRegistrationNumber.trim() !== "";
   const request = () => {
+    if (requestOut.current) return;
+    requestOut.current = true;
+    setRequesting(true);
     setErr(null);
     api
       .createConsentRequest({
@@ -548,7 +554,11 @@ export const HiuTab = ({ onViewRecords }) => {
         requesterRegistrationNumber: form.requesterRegistrationNumber.trim(),
       })
       .then(() => load().then(startPoll))
-      .catch((e) => setErr(msg(e)));
+      .catch((e) => setErr(msg(e)))
+      .finally(() => {
+        requestOut.current = false;
+        setRequesting(false);
+      });
   };
   return (
     <Box>
@@ -655,7 +665,12 @@ export const HiuTab = ({ onViewRecords }) => {
         <Button
           variant="contained"
           onClick={request}
-          disabled={!addressOk || !requesterOk || form.hiTypes.length === 0}
+          disabled={
+            requesting ||
+            !addressOk ||
+            !requesterOk ||
+            form.hiTypes.length === 0
+          }
         >
           Request consent
         </Button>

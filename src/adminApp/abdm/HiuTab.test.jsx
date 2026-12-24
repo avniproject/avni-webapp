@@ -114,6 +114,37 @@ describe("HIU · Request records", () => {
     expect(button("Request consent").disabled).toBe(false);
   });
 
+  it("sends one request when the button is clicked twice, and can send again once it is answered", async () => {
+    let answer;
+    api.createConsentRequest.mockImplementation(
+      () => new Promise((resolve, reject) => (answer = { resolve, reject })),
+    );
+    await render(<HiuTab onViewRecords={() => {}} />);
+    await setValue(field("abhaAddress"), "shyam@abdm");
+    await setValue(field("requesterName"), "Dr. Asha Rao");
+    await setValue(field("requesterRegistrationNumber"), "REG-1234");
+    await click(
+      container.querySelector('input[name="hiType"][value="Prescription"]'),
+    );
+
+    // Both clicks in one go, before the button can grey out.
+    await act(async () => {
+      button("Request consent").click();
+      button("Request consent").click();
+    });
+    expect(api.createConsentRequest).toHaveBeenCalledTimes(1);
+    expect(button("Request consent").disabled).toBe(true);
+
+    await act(async () => answer.reject("Eka did not take the request"));
+    expect(container.textContent).toContain("Eka did not take the request");
+    expect(button("Request consent").disabled).toBe(false);
+
+    await click(button("Request consent"));
+    expect(api.createConsentRequest).toHaveBeenCalledTimes(2);
+    await act(async () => answer.resolve({ uuid: "u-1", status: "REQUESTED" }));
+    expect(button("Request consent").disabled).toBe(false);
+  });
+
   it("will not send something that is not an ABHA address", async () => {
     await render(<HiuTab onViewRecords={() => {}} />);
 
