@@ -450,3 +450,105 @@ describe("review holds of 5 Nov", () => {
     expect(s.attachments.length).toBe(1);
   });
 });
+
+describe("what the record takes back or leaves uncertain is said", () => {
+  // The value shown for a record holding just this entry.
+  const shown = (resource) => {
+    const s = summariseBundle({
+      entry: [
+        {
+          fullUrl: "urn:uuid:c",
+          resource: { resourceType: "Composition", section: [{ title: "S", entry: [{ reference: "urn:uuid:r" }] }] },
+        },
+        { fullUrl: "urn:uuid:r", resource },
+      ],
+    });
+    return items(s)[0].value;
+  };
+  const coded = (code) => ({ coding: [{ code }] });
+  const hb = (extra) => shown({ resourceType: "Observation", code: { text: "Hb" }, status: "final", ...extra });
+  const drug = (extra) =>
+    shown({
+      resourceType: "MedicationRequest",
+      medicationCodeableConcept: { text: "Amlodipine" },
+      dosageInstruction: [{ text: "one daily" }],
+      ...extra,
+    });
+
+  it("a result below or above what could be measured keeps its sign", () => {
+    expect(hb({ valueQuantity: { value: 5, comparator: "<", unit: "mg/L" } })).toBe("<5 mg/L");
+    expect(hb({ valueQuantity: { value: 400, comparator: ">=", unit: "mg/dL" } })).toBe(">=400 mg/dL");
+    expect(hb({ valueRatio: { numerator: { value: 1, comparator: ">" }, denominator: { value: 128 } } })).toBe(">1 / 128");
+  });
+
+  it("a measurement entered in error, cancelled or not final", () => {
+    const value = { valueQuantity: { value: 5, unit: "g/dL" } };
+    expect(hb({ ...value, status: "entered-in-error" })).toBe("Entered in error · 5 g/dL");
+    expect(hb({ status: "cancelled" })).toBe("Cancelled");
+    expect(hb({ ...value, status: "preliminary" })).toBe("Not final · 5 g/dL");
+    ["final", "amended", "corrected"].forEach((status) => expect(hb({ ...value, status })).toBe("5 g/dL"));
+  });
+
+  it("a measurement in the list of readings says so too", () => {
+    const s = summariseBundle({
+      entry: [
+        {
+          resource: { resourceType: "Observation", code: { text: "Hb" }, status: "entered-in-error", valueQuantity: { value: 5 } },
+        },
+      ],
+    });
+    expect(s.rows).toEqual([{ label: "Hb", value: "Entered in error · 5" }]);
+  });
+
+  it("a measurement with no result gives the reason, for a part of a panel as well", () => {
+    expect(hb({ dataAbsentReason: { coding: [{ code: "not-performed", display: "Not Performed" }] } })).toBe("No result: Not Performed");
+    expect(
+      hb({
+        component: [
+          { code: { text: "Systolic" }, valueQuantity: { value: 120 } },
+          { code: { text: "Diastolic" }, dataAbsentReason: { text: "Refused" } },
+        ],
+      }),
+    ).toBe("Systolic 120, Diastolic No result: Refused");
+  });
+
+  it("a vaccine that was not given", () => {
+    const vaccine = { resourceType: "Immunization", vaccineCode: { text: "BCG" }, occurrenceDateTime: "2026-01-02" };
+    expect(shown({ ...vaccine, status: "not-done", statusReason: { text: "Out of stock" } })).toBe("Not given: Out of stock · 2026-01-02");
+    expect(shown({ ...vaccine, status: "not-done" })).toBe("Not given · 2026-01-02");
+    expect(shown({ ...vaccine, status: "entered-in-error" })).toBe("Entered in error · 2026-01-02");
+    expect(shown({ ...vaccine, status: "completed" })).toBe("2026-01-02");
+  });
+
+  it("a medicine the patient is not on", () => {
+    expect(drug({ status: "stopped" })).toBe("Stopped · one daily");
+    expect(drug({ status: "cancelled" })).toBe("Cancelled · one daily");
+    expect(drug({ status: "on-hold" })).toBe("On hold · one daily");
+    expect(drug({ status: "draft" })).toBe("Draft · one daily");
+    expect(drug({ status: "entered-in-error" })).toBe("Entered in error · one daily");
+    expect(drug({ status: "active", doNotPerform: true })).toBe("Not to be taken · one daily");
+    ["active", "completed"].forEach((status) => expect(drug({ status })).toBe("one daily"));
+    const statement = { resourceType: "MedicationStatement", medicationCodeableConcept: { text: "Amlodipine" } };
+    expect(shown({ ...statement, status: "not-taken" })).toBe("Not taken");
+  });
+
+  it("an allergy or a condition that was ruled out, entered in error or never confirmed", () => {
+    ["AllergyIntolerance", "Condition"].forEach((resourceType) => {
+      const entry = { resourceType, code: { text: "Penicillin" }, clinicalStatus: coded("active") };
+      expect(shown({ ...entry, verificationStatus: coded("refuted") })).toBe("Ruled out · active");
+      expect(shown({ ...entry, verificationStatus: coded("entered-in-error") })).toBe("Entered in error · active");
+      expect(shown({ ...entry, verificationStatus: coded("unconfirmed") })).toBe("Not confirmed · active");
+      expect(shown({ ...entry, verificationStatus: coded("confirmed") })).toBe("active");
+      expect(shown(entry)).toBe("active");
+    });
+    const suspected = { resourceType: "Condition", code: { text: "TB" } };
+    expect(shown({ ...suspected, verificationStatus: coded("provisional") })).toBe("Not confirmed");
+    expect(shown({ ...suspected, verificationStatus: coded("differential") })).toBe("Not confirmed");
+  });
+
+  it("a status that is not text, or not one we know, adds nothing", () => {
+    expect(hb({ status: { odd: 1 }, valueInteger: 7 })).toBe("7");
+    expect(hb({ status: "__proto__", valueInteger: 7 })).toBe("7");
+    expect(shown({ resourceType: "Condition", code: { text: "TB" }, verificationStatus: "refuted" })).toBe("");
+  });
+});

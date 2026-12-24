@@ -21,7 +21,12 @@ const codeText = (c) => {
   return pick(c.text, coding.display, coding.code);
 };
 
-const quantity = (q) => (q && typeof q === "object" ? joined([q.value, first(q.unit, q.code)], " ") : "");
+// A comparator belongs to its number: "<5" is a result below what could be measured, and is not 5.
+const quantity = (q) => {
+  if (!q || typeof q !== "object") return "";
+  const value = text(q.value);
+  return joined([value && text(q.comparator) + value, first(q.unit, q.code)], " ");
+};
 
 const observationValue = (o) => {
   if (!o || typeof o !== "object") return "";
@@ -38,11 +43,14 @@ const observationValue = (o) => {
   );
   if (v !== "") return v;
   // A panel, such as blood pressure: each part with its own value.
-  return arr(o.component)
+  const parts = arr(o.component)
     .filter((c) => c && typeof c === "object")
     .map((c) => joined([codeText(c.code), observationValue(c)], " "))
     .filter(Boolean)
     .join(", ");
+  if (parts) return parts;
+  const absent = codeText(o.dataAbsentReason);
+  return absent && `No result: ${absent}`;
 };
 
 const walk = (node, visit) => {
@@ -100,6 +108,32 @@ const recordType = (comp) => {
   return text(own(RECORD_TYPE_TEXTS, t.trim().toLowerCase())) || t;
 };
 
+// What a record takes back or leaves uncertain about an entry, said before its value. A status that changes nothing, such
+// as "final", "active" or "completed", is not in here and adds nothing.
+const CAVEATS = {
+  "entered-in-error": "Entered in error",
+  cancelled: "Cancelled",
+  registered: "No result yet",
+  preliminary: "Not final",
+  stopped: "Stopped",
+  "on-hold": "On hold",
+  draft: "Draft",
+  intended: "Planned",
+  "not-taken": "Not taken",
+  "not-done": "Not given",
+  refuted: "Ruled out",
+  unconfirmed: "Not confirmed",
+  provisional: "Not confirmed",
+  differential: "Not confirmed",
+};
+const caveat = (status) => text(own(CAVEATS, text(status)));
+// Of a condition or an allergy, whose verification status is a coded value.
+const verification = (r) =>
+  arr(r.verificationStatus && r.verificationStatus.coding)
+    .map((c) => caveat(c && c.code))
+    .find(Boolean);
+const observationText = (o) => joined([caveat(o.status), observationValue(o)]);
+
 const money = (m) => (m && typeof m === "object" ? joined([m.value, m.currency], " ") : "");
 const dose = (d) => {
   const n = d && typeof d === "object" ? pick(d.doseNumberPositiveInt, d.doseNumberString) : "";
@@ -125,8 +159,8 @@ const measurement = (o, ctx, withMembers) => {
   return item(
     "Observation",
     codeText(o.code) || "Observation",
-    observationValue(o),
-    members.map((m) => item("Observation", codeText(m.code) || "Observation", observationValue(m))),
+    observationText(o),
+    members.map((m) => item("Observation", codeText(m.code) || "Observation", observationText(m))),
   );
 };
 
@@ -154,13 +188,18 @@ const describe = (r, ctx) => {
       const doses = arr(r.dosageInstruction)
         .concat(arr(r.dosage))
         .map((d) => d && d.text);
-      return item("Medicine", pick(codeText(r.medicationCodeableConcept), med && codeText(med.code)), joined(doses, "; "));
+      return item(
+        "Medicine",
+        pick(codeText(r.medicationCodeableConcept), med && codeText(med.code)),
+        joined([caveat(r.status), r.doNotPerform === true && "Not to be taken", joined(doses, "; ")]),
+      );
     }
     case "Immunization":
       return item(
         "Vaccination",
         codeText(r.vaccineCode),
         joined([
+          joined([caveat(r.status), r.status === "not-done" && codeText(r.statusReason)], ": "),
           pick(r.occurrenceDateTime, r.occurrenceString),
           text(r.lotNumber) && `lot ${r.lotNumber}`,
           dose(arr(r.protocolApplied)[0]),
@@ -176,7 +215,7 @@ const describe = (r, ctx) => {
       );
     }
     case "Condition":
-      return item("Condition", codeText(r.code), codeText(r.clinicalStatus));
+      return item("Condition", codeText(r.code), joined([verification(r), codeText(r.clinicalStatus)]));
     case "Procedure":
       return item(
         "Procedure",
@@ -184,7 +223,7 @@ const describe = (r, ctx) => {
         joined([r.status, pick(r.performedDateTime, r.performedPeriod && r.performedPeriod.start)]),
       );
     case "AllergyIntolerance":
-      return item("Allergy", codeText(r.code), codeText(r.clinicalStatus));
+      return item("Allergy", codeText(r.code), joined([verification(r), codeText(r.clinicalStatus)]));
     case "CarePlan":
       return item("Care plan", pick(r.title, codeText(arr(r.category)[0])), r.description);
     case "Appointment":
@@ -348,7 +387,7 @@ export const summariseBundle = (bundle) => {
     if (observations.length === 0) observations = allObservations;
     out.rows = observations.map((o) => ({
       label: codeText(o.code) || "Observation",
-      value: observationValue(o),
+      value: observationText(o),
     }));
   } catch {
     // never throw; return what we have
