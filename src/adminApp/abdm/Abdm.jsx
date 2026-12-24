@@ -317,6 +317,8 @@ export const HipTab = () => {
   const [contexts, setContexts] = useState([]);
   const [err, setErr] = useState(null);
   const poll = usePoll();
+  // The patient chosen now. An answer about one chosen before them is dropped, never shown under this one's name.
+  const chosen = useRef(null);
   const loadPatients = useCallback(
     () =>
       api
@@ -342,7 +344,7 @@ export const HipTab = () => {
         api
           .getCareContexts(selectedUUID)
           .then((l) => live && setContexts(l))
-          .catch((e) => setErr(msg(e)));
+          .catch((e) => live && setErr(msg(e)));
     }, REFRESH_MS);
     return () => {
       live = false;
@@ -355,6 +357,7 @@ export const HipTab = () => {
     poll(
       () =>
         api.getCareContexts(uuid).then((l) => {
+          if (chosen.current !== uuid) return [];
           setContexts(l);
           if (!pending(l)) loadPatients();
           return l;
@@ -364,22 +367,26 @@ export const HipTab = () => {
       30000,
     );
   const select = (p) => {
+    const uuid = p.subjectUUID;
+    chosen.current = uuid;
     setSelected(p);
     setContexts([]);
     api
-      .getCareContexts(p.subjectUUID)
-      .then(setContexts)
-      .catch((e) => setErr(msg(e)));
+      .getCareContexts(uuid)
+      .then((l) => chosen.current === uuid && setContexts(l))
+      .catch((e) => chosen.current === uuid && setErr(msg(e)));
   };
   const link = () => {
+    const uuid = selected.subjectUUID;
     setErr(null);
     api
-      .linkSubject(selected.subjectUUID)
+      .linkSubject(uuid)
       .then((l) => {
+        if (chosen.current !== uuid) return;
         if (Array.isArray(l)) setContexts(l);
-        pollContexts(selected.subjectUUID);
+        pollContexts(uuid);
       })
-      .catch((e) => setErr(msg(e)));
+      .catch((e) => chosen.current === uuid && setErr(msg(e)));
   };
   return (
     <Box>

@@ -250,3 +250,98 @@ describe("HIP · polling stops", () => {
     expect(api.getCareContexts).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("HIP · an answer that comes after another patient is chosen", () => {
+  const asha = { ...patient(true), subjectUUID: "s-asha", name: "Asha" };
+  const bina = { ...patient(true), subjectUUID: "s-bina", name: "Bina" };
+  const visitOf = (who, status = "LINKED") => ({
+    ...visit(status),
+    reference: `v-${who}`,
+    display: `Visit of ${who}`,
+  });
+  const choose = (name) =>
+    act(async () =>
+      [...container.querySelectorAll("tbody tr")]
+        .find((r) => r.cells[0].textContent === name)
+        .click(),
+    );
+  const sendNow = () =>
+    act(async () =>
+      [...container.querySelectorAll("button")]
+        .find((b) => b.textContent.includes("Send waiting visits now"))
+        .click(),
+    );
+  // Asha's answers wait to be let go; Bina's come at once.
+  let answerAsha;
+  beforeEach(async () => {
+    answerAsha = [];
+    api.getHipPatients.mockResolvedValue([asha, bina]);
+    api.getCareContexts.mockImplementation((uuid) =>
+      uuid === "s-bina"
+        ? Promise.resolve([visitOf("Bina")])
+        : new Promise((resolve, reject) =>
+            answerAsha.push({ resolve, reject }),
+          ),
+    );
+    await act(async () => root.render(<HipTab />));
+  });
+
+  it("is not shown under the second patient", async () => {
+    await choose("Asha");
+    await choose("Bina");
+    expect(text()).toContain("Visit of Bina");
+
+    await act(async () => answerAsha[0].resolve([visitOf("Asha")]));
+
+    expect(text()).toContain("Care contexts: Bina");
+    expect(text()).toContain("Visit of Bina");
+    expect(text()).not.toContain("Visit of Asha");
+  });
+
+  it("is not shown as the second patient's error", async () => {
+    await choose("Asha");
+    // The ten-second refresh asks about Asha as well.
+    await wait(10000);
+    expect(answerAsha.length).toBe(2);
+    await choose("Bina");
+
+    await act(async () =>
+      answerAsha.forEach((a) => a.reject("Asha's visits failed")),
+    );
+
+    expect(text()).not.toContain("Asha's visits failed");
+  });
+
+  it("is not shown when it answers Send waiting visits now, and the first patient is not asked about again", async () => {
+    let sent;
+    api.linkSubject.mockImplementation(
+      () => new Promise((resolve) => (sent = resolve)),
+    );
+    await choose("Asha");
+    await sendNow();
+    await choose("Bina");
+    api.getCareContexts.mockClear();
+
+    await act(async () => sent([visitOf("Asha", "LINK_REQUESTED")]));
+
+    expect(text()).toContain("Visit of Bina");
+    expect(text()).not.toContain("Visit of Asha");
+    expect(api.getCareContexts).not.toHaveBeenCalledWith("s-asha");
+  });
+
+  it("does not come from the quick check that follows sending, which stops", async () => {
+    api.linkSubject.mockResolvedValue([visitOf("Asha", "LINK_REQUESTED")]);
+    await choose("Asha");
+    await sendNow();
+    await choose("Bina");
+    const asked = answerAsha.length;
+
+    await act(async () =>
+      answerAsha.forEach((a) => a.resolve([visitOf("Asha", "PENDING")])),
+    );
+    await wait(6000);
+
+    expect(text()).not.toContain("Visit of Asha");
+    expect(answerAsha.length).toBe(asked);
+  });
+});
