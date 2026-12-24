@@ -3,13 +3,17 @@ import { createRoot } from "react-dom/client";
 import { assert } from "chai";
 import ConsentNoticeTemplateList from "./ConsentNoticeTemplateList";
 import { httpClient } from "common/utils/httpClient";
+import { AdminContext } from "react-admin";
 
 const mockNavigate = jest.fn();
 
 jest.mock("common/utils/httpClient", () => ({
   httpClient: { fetchJson: jest.fn(), downloadFile: jest.fn() },
 }));
-jest.mock("react-router-dom", () => ({ useNavigate: () => mockNavigate }));
+jest.mock("react-router-dom", () => ({
+  ...jest.requireActual("react-router-dom"),
+  useNavigate: () => mockNavigate,
+}));
 // The real FileUpload reads the file with a FileReader; this stand-in hands its callbacks to the test.
 let uploadProps;
 jest.mock("common/components/FileUpload", () => ({
@@ -63,7 +67,13 @@ const answer = (routes = {}) =>
   });
 
 const open = async () =>
-  act(async () => root.render(<ConsentNoticeTemplateList />));
+  act(async () =>
+    root.render(
+      <AdminContext>
+        <ConsentNoticeTemplateList />
+      </AdminContext>,
+    ),
+  );
 const text = () => document.body.textContent;
 const button = (label) =>
   [...document.body.querySelectorAll("button")].find(
@@ -113,17 +123,41 @@ describe("ConsentNoticeTemplateList", () => {
     assert.include(rowOf("notice.v2").textContent, "Draft");
   });
 
-  it("opens a set in the editor", async () => {
+  it("opens a set in the editor when its row is clicked", async () => {
+    answer();
+    await open();
+    await click(rowOf("notice.v1").querySelector("td"));
+    assert.deepEqual(mockNavigate.mock.calls[0], [
+      "/admin/consentNoticeTemplates/set-v1",
+    ]);
+  });
+
+  it("does not open the set when a button in its row is clicked", async () => {
     answer();
     await open();
     await click(
       [...rowOf("notice.v1").querySelectorAll("button")].find(
-        (b) => b.textContent === "Open",
+        (b) => b.textContent === "New draft",
       ),
     );
-    assert.deepEqual(mockNavigate.mock.calls[0], [
-      "/admin/consentNoticeTemplates/set-v1",
-    ]);
+    assert.equal(mockNavigate.mock.calls.length, 0);
+    assert.include(text(), "New draft from notice.v1");
+  });
+
+  it("shows the name of the chosen file", async () => {
+    answer();
+    await open();
+    assert.isUndefined(uploadProps.fileName);
+    await act(async () =>
+      uploadProps.onSelect(JSON.stringify(importedFile), {
+        name: "notice.v4.json",
+      }),
+    );
+    assert.equal(uploadProps.fileName, "notice.v4.json");
+    await act(async () =>
+      uploadProps.onSelect("not json", { name: "broken.json" }),
+    );
+    assert.isUndefined(uploadProps.fileName);
   });
 
   it("starts a new draft from any set, released or draft, and opens it", async () => {
