@@ -3,10 +3,11 @@ import { styled } from "@mui/material/styles";
 import { DocumentationContainer } from "../common/components/DocumentationContainer";
 import {
   Box,
-  Grid,
   Button,
+  Paper,
   Snackbar,
   SnackbarContent,
+  Stack,
   Typography,
 } from "@mui/material";
 import { Title } from "react-admin";
@@ -26,6 +27,21 @@ const StyledBox = styled(Box)(({ theme }) => ({
 const StyledButton = styled(Button)({
   backgroundColor: "red",
 });
+
+// One part of the page, in its own outlined box. The danger box has a red outline.
+const Section = ({ danger, children, ...props }) => (
+  <Paper
+    variant="outlined"
+    sx={{
+      p: 3,
+      borderRadius: 2,
+      borderColor: danger ? "error.main" : undefined,
+    }}
+    {...props}
+  >
+    {children}
+  </Paper>
+);
 
 const StyledSnackbarContent = styled(SnackbarContent)({
   backgroundColor: "red",
@@ -60,32 +76,43 @@ export const OrganisationDetail = ({
     <StyledBox>
       <DocumentationContainer filename={"OrganisationDetail.md"}>
         <Title title={"Organisation Details"} />
-        <Grid container direction={"row"}>
-          <Grid container spacing={1}>
-            <Grid>
-              <Typography variant="h6" fontWeight="bold" sx={{ mb: 1 }}>
-                Organisation Name : {name}
-              </Typography>
+        <Box sx={{ pr: { md: 3 } }}>
+          <Typography variant="overline" color="text.secondary">
+            Organisation name
+          </Typography>
+          <Typography variant="h5" sx={{ mb: 3 }}>
+            {name}
+          </Typography>
+          <Stack spacing={3}>
+            <Section data-section="settings">
               <OrgSettings
                 hasEditPrivilege={hasEditPrivilege}
                 dataDeletedIndicator={dataDeletedIndicator}
               />
-            </Grid>
-            <Grid>
+            </Section>
+            <Section data-section="contact">
               <DataProtectionContact
                 hasEditPrivilege={hasEditPrivilege}
                 dataDeletedIndicator={dataDeletedIndicator}
               />
-            </Grid>
+            </Section>
             {hasEditPrivilege && !_.isNil(organisation) && (
-              <Grid>
+              <Section danger data-section="delete">
+                <Typography variant="h6" color="error" sx={{ mb: 1 }}>
+                  Delete all data
+                </Typography>
+                <Typography variant="body2" sx={{ mb: 2, maxWidth: 640 }}>
+                  Deletes all the data filled in using the field app. You can
+                  also choose to delete the forms and other setup made in the
+                  web app. This can't be undone.
+                </Typography>
                 <StyledButton variant="contained" onClick={onDeleteClick}>
                   Delete all data
                 </StyledButton>
-              </Grid>
+              </Section>
             )}
-          </Grid>
-        </Grid>
+          </Stack>
+        </Box>
         {hasEditPrivilege && (
           <DeleteData
             openModal={openModal}

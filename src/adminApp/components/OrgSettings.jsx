@@ -89,11 +89,19 @@ export const OrgSettings = ({ hasEditPrivilege, dataDeletedIndicator }) => {
   return orgSettings ? (
     <Grid container direction={"column"}>
       <Grid>
-        <Typography variant="h5" sx={{ mb: 1 }}>
+        <Typography variant="h6" sx={{ mb: 1 }}>
           Organisation settings
         </Typography>
       </Grid>
-      <Grid container direction={"column"}>
+      <Grid
+        container
+        sx={{
+          display: "grid",
+          gridTemplateColumns: { xs: "1fr", lg: "1fr 1fr" },
+          columnGap: 4,
+          alignItems: "start",
+        }}
+      >
         {renderSimpleSetting(
           organisationConfigSettingKeys.draftSave,
           "Draft save",

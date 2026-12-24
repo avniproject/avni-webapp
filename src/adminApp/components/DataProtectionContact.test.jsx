@@ -142,6 +142,24 @@ describe("Data protection contact card", () => {
     assert.equal(input("translations.hi_IN.publicName").value, "");
   });
 
+  it("puts each language's translations under a header that says how many are filled in", async () => {
+    await openCard({
+      languages: ["en", "hi_IN"],
+      dataProtectionContact: {
+        ...storedContact,
+        translations: {
+          hi_IN: {
+            role: { text: "अधिकारी", source: "Data Protection Officer" },
+          },
+        },
+      },
+    });
+    const header = container
+      .querySelector('[data-language="hi_IN"]')
+      .querySelector("[aria-expanded]");
+    assert.include(header.textContent, "1 of 3 filled in");
+  });
+
   it("is read-only without Edit organisation configuration", async () => {
     await openCard(
       { languages: ["en", "hi_IN"], dataProtectionContact: storedContact },

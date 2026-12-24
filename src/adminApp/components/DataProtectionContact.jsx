@@ -1,12 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  Accordion,
+  AccordionDetails,
+  AccordionSummary,
   Alert,
+  Box,
   Button,
   Chip,
   Grid,
   TextField,
   Typography,
 } from "@mui/material";
+import { ExpandMore } from "@mui/icons-material";
 import { useDispatch } from "react-redux";
 import { httpClient as http } from "common/utils/httpClient";
 import { getLocales } from "common/utils";
@@ -221,68 +226,122 @@ export const DataProtectionContact = ({
       .finally(() => setSaving(false));
   };
 
+  const filledIn = (locale) =>
+    TRANSLATABLE_FIELDS.filter(
+      (field) => trimmed(draft.translations[locale][field]) !== "",
+    ).length;
+  const anyNeedsReview = (locale) =>
+    TRANSLATABLE_FIELDS.some((field) => needsReview(locale, field));
+
   return (
-    <Grid container direction={"column"} spacing={1} sx={{ mt: 2 }}>
-      <Grid>
-        <Typography variant="h5" sx={{ mb: 1 }}>
-          Data protection contact
-        </Typography>
-      </Grid>
-      {CONTACT_FIELDS.map(({ field, label }) => (
-        <Grid key={field}>
+    <Box>
+      <Typography variant="h6">Data protection contact</Typography>
+      <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+        Consent notices name this contact. A notice can't be published until
+        every field is filled in.
+      </Typography>
+      <Box
+        sx={{
+          display: "grid",
+          gridTemplateColumns: { xs: "1fr", md: "1fr 1fr" },
+          gap: 2,
+        }}
+      >
+        {CONTACT_FIELDS.map(({ field, label }) => (
           <TextField
+            key={field}
             name={field}
             label={label}
             variant="outlined"
             size="small"
             autoComplete="off"
             required
+            fullWidth
             value={draft.fields[field]}
             onChange={(event) => changeField(field, event.target.value)}
             disabled={!hasEditPrivilege}
           />
-        </Grid>
-      ))}
+        ))}
+      </Box>
       {languages.length > 0 && (
-        <Grid>
-          <Typography variant="h6" sx={{ mt: 1, mb: 1 }}>
+        <Box sx={{ mt: 3 }}>
+          <Typography variant="subtitle1" sx={{ fontWeight: 500, mb: 1 }}>
             Translations
           </Typography>
-        </Grid>
-      )}
-      {languages.map(({ id: locale, name: languageName }) => (
-        <Grid key={locale} container direction={"column"} spacing={1}>
-          <Grid>
-            <Typography variant="subtitle1">{languageName}</Typography>
-          </Grid>
-          {TRANSLATABLE_FIELDS.map((field) => (
-            <Grid key={field} data-translation={`${locale}.${field}`}>
-              <TextField
-                name={`translations.${locale}.${field}`}
-                label={`${labelOf(field)} in ${languageName}`}
-                variant="outlined"
-                size="small"
-                autoComplete="off"
-                value={draft.translations[locale][field]}
-                onChange={(event) =>
-                  changeTranslation(locale, field, event.target.value)
-                }
-                disabled={!hasEditPrivilege}
-              />
-              {needsReview(locale, field) && (
-                <Chip
-                  label="Needs review"
-                  color="warning"
-                  size="small"
-                  sx={{ ml: 1, mt: 1 }}
-                />
-              )}
-            </Grid>
+          {languages.map(({ id: locale, name: languageName }) => (
+            <Accordion
+              key={locale}
+              variant="outlined"
+              disableGutters
+              defaultExpanded={anyNeedsReview(locale)}
+              sx={{ "&:before": { display: "none" } }}
+              data-language={locale}
+            >
+              <AccordionSummary expandIcon={<ExpandMore />}>
+                <Typography sx={{ mr: 2 }}>{languageName}</Typography>
+                <Typography variant="body2" color="text.secondary">
+                  {`${filledIn(locale)} of ${TRANSLATABLE_FIELDS.length} filled in`}
+                </Typography>
+                {anyNeedsReview(locale) && (
+                  <Chip
+                    label="Needs review"
+                    color="warning"
+                    size="small"
+                    sx={{ ml: 2 }}
+                  />
+                )}
+              </AccordionSummary>
+              <AccordionDetails>
+                <Box
+                  sx={{
+                    display: "grid",
+                    gridTemplateColumns: { xs: "1fr", md: "1fr 1fr" },
+                    gap: 2,
+                  }}
+                >
+                  {TRANSLATABLE_FIELDS.map((field) => (
+                    <Box key={field} data-translation={`${locale}.${field}`}>
+                      <TextField
+                        name={`translations.${locale}.${field}`}
+                        label={`${labelOf(field)} in ${languageName}`}
+                        variant="outlined"
+                        size="small"
+                        autoComplete="off"
+                        fullWidth
+                        value={draft.translations[locale][field]}
+                        onChange={(event) =>
+                          changeTranslation(locale, field, event.target.value)
+                        }
+                        disabled={!hasEditPrivilege}
+                      />
+                      {needsReview(locale, field) && (
+                        <Chip
+                          label="Needs review"
+                          color="warning"
+                          size="small"
+                          sx={{ mt: 1 }}
+                        />
+                      )}
+                    </Box>
+                  ))}
+                </Box>
+              </AccordionDetails>
+            </Accordion>
           ))}
-        </Grid>
-      ))}
+        </Box>
+      )}
+      {saved && (
+        <Alert severity="success" sx={{ mt: 2 }}>
+          Saved
+        </Alert>
+      )}
+      {error && (
+        <Alert severity="error" sx={{ mt: 2 }}>
+          {error}
+        </Alert>
+      )}
       {hasEditPrivilege && (
-        <Grid>
+        <Box sx={{ display: "flex", justifyContent: "flex-end", mt: 2 }}>
           <Button
             variant="contained"
             color="primary"
@@ -291,18 +350,8 @@ export const DataProtectionContact = ({
           >
             Save
           </Button>
-        </Grid>
+        </Box>
       )}
-      {saved && (
-        <Grid>
-          <Alert severity="success">Saved</Alert>
-        </Grid>
-      )}
-      {error && (
-        <Grid>
-          <Alert severity="error">{error}</Alert>
-        </Grid>
-      )}
-    </Grid>
+    </Box>
   );
 };

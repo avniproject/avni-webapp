@@ -2,6 +2,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { assert } from "chai";
 import { OrganisationDetail } from "./OrganisationDetail";
+import OrganisationService from "../common/service/OrganisationService";
 
 jest.mock("./components/OrgSettings", () => ({
   OrgSettings: () =>
@@ -69,5 +70,35 @@ describe("Organisation Details", () => {
     assert.equal(card().getAttribute("data-has-edit-privilege"), "false");
     await open(true);
     assert.equal(card().getAttribute("data-has-edit-privilege"), "true");
+  });
+
+  it("puts Delete all data in its own section, after the contact", async () => {
+    OrganisationService.getApplicableOrganisation.mockResolvedValueOnce({
+      id: 1,
+      organisationCategoryName: "Trial",
+    });
+    await open(true);
+    const danger = container.querySelector('[data-section="delete"]');
+    assert.isNotNull(danger);
+    assert.include(danger.textContent, "can't be undone");
+    assert.isOk(
+      [...danger.querySelectorAll("button")].find(
+        (b) => b.textContent.trim() === "Delete all data",
+      ),
+    );
+    assert.isTrue(
+      Boolean(
+        card().compareDocumentPosition(danger) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ),
+    );
+  });
+
+  it("shows no Delete all data section without Edit organisation configuration", async () => {
+    OrganisationService.getApplicableOrganisation.mockResolvedValueOnce({
+      id: 1,
+    });
+    await open(false);
+    assert.isNull(container.querySelector('[data-section="delete"]'));
   });
 });
