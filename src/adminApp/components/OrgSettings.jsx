@@ -8,12 +8,15 @@ import { noop, toNumber } from "lodash";
 import { AvniTextField } from "../../common/components/AvniTextField";
 import { setOrganisationConfig } from "../../rootApp/ducks";
 import CustomizedSnackbar from "../../formDesigner/components/CustomizedSnackbar";
+import { errorMessage } from "../abdm/api";
 
 export const OrgSettings = ({ hasEditPrivilege, dataDeletedIndicator }) => {
   const [orgSettings, setOrgSettings] = useState();
   const [showEncryptionWarningMessage, setShowEncryptionWarningMessage] =
     useState(false);
   const [defaultSnackbarStatus, setDefaultSnackbarStatus] = useState(true);
+  const [abdmAvailable, setAbdmAvailable] = useState(false);
+  const [saveError, setSaveError] = useState(null);
 
   const dispatch = useDispatch();
 
@@ -22,18 +25,25 @@ export const OrgSettings = ({ hasEditPrivilege, dataDeletedIndicator }) => {
     http
       .fetchJson("/web/organisationConfig")
       .then((response) => response.json)
-      .then(({ organisationConfig }) => setOrgSettings(organisationConfig));
+      .then(({ organisationConfig, abdmAvailable }) => {
+        setOrgSettings(organisationConfig);
+        setAbdmAvailable(abdmAvailable === true);
+      });
   }, [dataDeletedIndicator]);
 
   const onSettingsChange = (settingsName, value) => {
     const payload = { settings: { [settingsName]: value } };
-    http.put("/organisationConfig", payload).then((response) => {
-      if (response.status === 200 || response.status === 201) {
-        setOrgSettings(response.data.settings);
-        dispatch(setOrganisationConfig(response.data.settings));
-      }
-      return response;
-    });
+    setSaveError(null);
+    http
+      .put("/organisationConfig", payload)
+      .then((response) => {
+        if (response.status === 200 || response.status === 201) {
+          setOrgSettings(response.data.settings);
+          dispatch(setOrganisationConfig(response.data.settings));
+        }
+      })
+      // The setting keeps showing what is stored; without this a refused save looked like one that did nothing.
+      .catch((error) => setSaveError(errorMessage(error)));
   };
 
   function renderSimpleSetting(
@@ -70,6 +80,8 @@ export const OrgSettings = ({ hasEditPrivilege, dataDeletedIndicator }) => {
     showSummaryButton: "showSummaryButton",
     useKeycloakAsIDP: "useKeycloakAsIDP",
     enableMessaging: "enableMessaging",
+    enableAbha: "enableAbha",
+    enableAbdmRecordSharing: "enableAbdmRecordSharing",
     useMinioForStorage: "useMinioForStorage",
     skipRuleExecution: "skipRuleExecution",
     maxAddressDisplayInlineCount: "maxAddressDisplayInlineCount",
@@ -136,6 +148,19 @@ export const OrgSettings = ({ hasEditPrivilege, dataDeletedIndicator }) => {
           "Enable Messaging",
           "ENABLE_MESSAGING_BUTTON",
         )}
+        {(abdmAvailable ||
+          orgSettings[organisationConfigSettingKeys.enableAbha]) &&
+          renderSimpleSetting(
+            organisationConfigSettingKeys.enableAbha,
+            "Enable ABHA",
+            "ENABLE_ABHA",
+          )}
+        {orgSettings[organisationConfigSettingKeys.enableAbha] &&
+          renderSimpleSetting(
+            organisationConfigSettingKeys.enableAbdmRecordSharing,
+            "Share health records through ABDM",
+            "ENABLE_ABDM_RECORD_SHARING",
+          )}
         {renderSimpleSetting(
           organisationConfigSettingKeys.useKeycloakAsIDP,
           "Use Keycloak as IDP",
@@ -205,6 +230,14 @@ export const OrgSettings = ({ hasEditPrivilege, dataDeletedIndicator }) => {
           }
           toolTipKey={"DIFY_FORM_VALIDATION_API_KEY"}
         />
+        {saveError && (
+          <CustomizedSnackbar
+            message={saveError}
+            getDefaultSnackbarStatus={() => setSaveError(null)}
+            variant={"error"}
+            autoHideDuration={10000}
+          />
+        )}
         {showEncryptionWarningMessage && (
           <CustomizedSnackbar
             message="Enabling this will not permit user to use fast sync and upload db feature in mobile app."

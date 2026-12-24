@@ -30,13 +30,17 @@ let container;
 let root;
 
 // As GET /web/organisationConfig answers it.
-const openSettings = async (settings, { hasEditPrivilege = true } = {}) => {
+const openSettings = async (
+  settings,
+  { hasEditPrivilege = true, abdmAvailable = false } = {},
+) => {
   httpClient.fetchJson.mockResolvedValue({
     status: 200,
     json: {
       organisationConfig: settings,
       conceptList: [],
       isNewImplementation: false,
+      abdmAvailable,
     },
   });
   await act(async () =>
@@ -171,5 +175,142 @@ describe("Enable camp mode help text", () => {
     const helpText = toolTips[helpButton.getAttribute("data-tooltip-key")];
     expect(typeof helpText).toBe("string");
     expect(helpText.trim()).not.toBe("");
+  });
+});
+
+describe("Enable ABHA switch", () => {
+  const abhaSwitch = () => container.querySelector('input[name="Enable ABHA"]');
+  const toolTips = JSON.parse(
+    fs.readFileSync(
+      path.resolve(__dirname, "../../../public/documentation/toolTip.json"),
+      "utf8",
+    ),
+  );
+
+  it("is not shown to an organisation with no Eka settings", async () => {
+    await openSettings({});
+    expect(abhaSwitch()).toBeNull();
+    expect(container.textContent).not.toContain("ABHA");
+  });
+
+  it("is still shown, so it can be switched off, where it is on without Eka settings", async () => {
+    await openSettings({ enableAbha: true });
+    expect(abhaSwitch().checked).toBe(true);
+  });
+
+  it("rendersEnableAbhaSwitch with its own help button", async () => {
+    await openSettings({}, { abdmAvailable: true });
+    expect(abhaSwitch()).not.toBeNull();
+    expect(abhaSwitch().checked).toBe(false);
+    const helpButton = container.querySelector(
+      '[data-tooltip-key="ENABLE_ABHA"]',
+    );
+    expect(helpButton.parentElement.parentElement.contains(abhaSwitch())).toBe(
+      true,
+    );
+    expect(toolTips.ENABLE_ABHA.trim()).not.toBe("");
+  });
+
+  it("is on for an organisation that has it on", async () => {
+    await openSettings({ enableAbha: true });
+    expect(abhaSwitch().checked).toBe(true);
+  });
+
+  it("sends only enableAbha: true when switched on", async () => {
+    httpClient.put.mockResolvedValue(
+      savedAs({ enableComments: true, enableAbha: true }),
+    );
+    await openSettings({ enableComments: true }, { abdmAvailable: true });
+    await click(abhaSwitch());
+    expect(httpClient.put).toHaveBeenCalledWith("/organisationConfig", {
+      settings: { enableAbha: true },
+    });
+    expect(abhaSwitch().checked).toBe(true);
+  });
+
+  it("abhaSwitchDisabledWithoutEditPrivilege", async () => {
+    await openSettings({}, { hasEditPrivilege: false, abdmAvailable: true });
+    expect(abhaSwitch().disabled).toBe(true);
+    await click(abhaSwitch());
+    expect(httpClient.put).not.toHaveBeenCalled();
+  });
+});
+
+describe("A save the server refuses", () => {
+  const sharingSwitch = () =>
+    container.querySelector('input[name="Share health records through ABDM"]');
+  const reason =
+    "ABDM cannot be turned on: this organisation has no Eka settings.";
+
+  // On without Eka settings, ABHA still shows the sharing switch, which the server will not turn on.
+  it("shows the server's reason and leaves the switch off", async () => {
+    httpClient.put.mockRejectedValue({
+      message: "Request failed with status code 400",
+      response: { status: 400, data: { message: reason } },
+    });
+    await openSettings({ enableAbha: true });
+    await click(sharingSwitch());
+    expect(document.body.textContent).toContain(reason);
+    expect(sharingSwitch().checked).toBe(false);
+  });
+
+  it("says so when the server gives no reason, and stops saying it once a save works", async () => {
+    httpClient.put.mockRejectedValueOnce({
+      message: "Request failed with status code 400",
+      response: { status: 400, data: "" },
+    });
+    await openSettings({});
+    await click(clinicSharingSwitch());
+    expect(document.body.textContent).toContain(
+      "Request failed with status code 400",
+    );
+
+    httpClient.put.mockResolvedValueOnce(
+      savedAs({ enableClinicSharing: true }),
+    );
+    await click(clinicSharingSwitch());
+    expect(document.body.textContent).not.toContain("Request failed");
+    expect(clinicSharingSwitch().checked).toBe(true);
+  });
+});
+
+describe("Share health records through ABDM switch", () => {
+  const sharingSwitch = () =>
+    container.querySelector('input[name="Share health records through ABDM"]');
+  const toolTips = JSON.parse(
+    fs.readFileSync(
+      path.resolve(__dirname, "../../../public/documentation/toolTip.json"),
+      "utf8",
+    ),
+  );
+
+  it("is not shown while ABHA is off", async () => {
+    await openSettings({ enableAbdmRecordSharing: true });
+    expect(sharingSwitch()).toBeNull();
+  });
+
+  it("is shown, off, with its own help button once ABHA is on", async () => {
+    await openSettings({ enableAbha: true });
+    expect(sharingSwitch()).not.toBeNull();
+    expect(sharingSwitch().checked).toBe(false);
+    const helpButton = container.querySelector(
+      '[data-tooltip-key="ENABLE_ABDM_RECORD_SHARING"]',
+    );
+    expect(
+      helpButton.parentElement.parentElement.contains(sharingSwitch()),
+    ).toBe(true);
+    expect(toolTips.ENABLE_ABDM_RECORD_SHARING.trim()).not.toBe("");
+  });
+
+  it("sends only enableAbdmRecordSharing: true when switched on", async () => {
+    httpClient.put.mockResolvedValue(
+      savedAs({ enableAbha: true, enableAbdmRecordSharing: true }),
+    );
+    await openSettings({ enableAbha: true });
+    await click(sharingSwitch());
+    expect(httpClient.put).toHaveBeenCalledWith("/organisationConfig", {
+      settings: { enableAbdmRecordSharing: true },
+    });
+    expect(sharingSwitch().checked).toBe(true);
   });
 });
