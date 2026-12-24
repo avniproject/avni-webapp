@@ -1,7 +1,11 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { assert } from "chai";
-import ConsentNoticeTemplateEditor from "./ConsentNoticeTemplateEditor";
+import ConsentNoticeTemplateEditor, {
+  groupedItemKeys,
+  itemLabel,
+  readable,
+} from "./ConsentNoticeTemplateEditor";
 import { httpClient } from "common/utils/httpClient";
 
 const mockNavigate = jest.fn();
@@ -325,7 +329,7 @@ describe("ConsentNoticeTemplateEditor: add a language, edit the structure", () =
     await open();
     const offered = [...addPicker().querySelectorAll("option")]
       .map((o) => o.textContent)
-      .filter((t) => t !== "Add language");
+      .filter((t) => t !== "Choose a language");
     assert.equal(offered.length, 13);
     assert.notInclude(offered, "English");
     assert.notInclude(offered, "Hindi");
@@ -385,7 +389,7 @@ describe("ConsentNoticeTemplateEditor: add a language, edit the structure", () =
       }),
     });
     await open();
-    await click(button("Structure"));
+    await click(button("Advanced: JSON structure"));
     assert.equal(
       structureBox().value,
       JSON.stringify(makeDraft().structure, null, 2),
@@ -401,7 +405,7 @@ describe("ConsentNoticeTemplateEditor: add a language, edit the structure", () =
   it("refuses structure text that is not JSON without sending it", async () => {
     respond();
     await open();
-    await click(button("Structure"));
+    await click(button("Advanced: JSON structure"));
     await typeInto(structureBox(), "{ not json");
     await click(button("Save structure"));
     assert.include(text(), "The structure is not valid JSON");
@@ -417,7 +421,7 @@ describe("ConsentNoticeTemplateEditor: add a language, edit the structure", () =
       },
     });
     await open();
-    await click(button("Structure"));
+    await click(button("Advanced: JSON structure"));
     await typeInto(structureBox(), JSON.stringify({ rights: {} }));
     await click(button("Save structure"));
     assert.include(text(), refusal);
@@ -471,7 +475,7 @@ describe("ConsentNoticeTemplateEditor: release, and released sets read-only", ()
   it("disables Release while the structure has unsaved edits", async () => {
     respond();
     await open();
-    await click(button("Structure"));
+    await click(button("Advanced: JSON structure"));
     await typeInto(structureBox(), "{}");
     assert.isTrue(button("Release").disabled);
   });
@@ -530,7 +534,7 @@ describe("ConsentNoticeTemplateEditor: release, and released sets read-only", ()
     draft = { ...makeDraft(), status: "released" };
     respond();
     await open();
-    await click(button("Structure"));
+    await click(button("Advanced: JSON structure"));
     assert.isTrue(structureBox().disabled);
     assert.isUndefined(button("Save structure"));
   });
@@ -540,8 +544,8 @@ describe("ConsentNoticeTemplateEditor: release, and released sets read-only", ()
     respond();
     await open();
     await choose(languagePicker(), "hi_IN");
-    await click(button("Structure"));
-    await click(button("Wording"));
+    await click(button("Advanced: JSON structure"));
+    await click(button("Notice text"));
     assert.equal(sentCalls().length, 0);
   });
 
@@ -620,14 +624,14 @@ describe("ConsentNoticeTemplateEditor: review fixes", () => {
   it("asks nothing on a language switch when only the structure is edited, and keeps the structure text", async () => {
     respond();
     await open();
-    await click(button("Structure"));
+    await click(button("Advanced: JSON structure"));
     const area = container.querySelector('textarea[aria-label="Structure"]');
     await typeInto(area, "{}");
-    await click(button("Wording"));
+    await click(button("Notice text"));
     await choose(languagePicker(), "hi_IN");
     assert.equal(window.confirm.mock.calls.length, 0);
     assert.equal(languagePicker().value, "hi_IN");
-    await click(button("Structure"));
+    await click(button("Advanced: JSON structure"));
     assert.equal(
       container.querySelector('textarea[aria-label="Structure"]').value,
       "{}",
@@ -718,7 +722,7 @@ describe("ConsentNoticeTemplateEditor: review fixes", () => {
       return { json: draft };
     });
     await open();
-    await click(button("Structure"));
+    await click(button("Advanced: JSON structure"));
     await typeInto(
       container.querySelector('textarea[aria-label="Structure"]'),
       "{}",
@@ -752,5 +756,58 @@ describe("ConsentNoticeTemplateEditor: review fixes", () => {
     });
     assert.equal(sentCalls().length, 1);
     await act(async () => pending.resolve({ uuid: "u" }));
+  });
+});
+
+describe("ConsentNoticeTemplateEditor: items in readable groups", () => {
+  it("names each item and group in plain words", () => {
+    assert.equal(readable("RISK_ASSESSMENT"), "Risk assessment");
+    assert.equal(
+      readable("withdrawalChannelPhrase"),
+      "Withdrawal channel phrase",
+    );
+    assert.equal(itemLabel("categories.CONTACT"), "Contact");
+    assert.equal(itemLabel("notice.title"), "Title");
+    assert.deepEqual(
+      groupedItemKeys([
+        "categories.A",
+        "categorySentence.A",
+        "categories.B",
+        "plain",
+      ]).map(({ title, keys }) => [title, keys]),
+      [
+        ["Purpose categories", ["categories.A", "categories.B"]],
+        ["Purpose category sentences", ["categorySentence.A"]],
+        ["Other wording", ["plain"]],
+      ],
+    );
+  });
+
+  it("shows a header per group with the count of items missing in the picked language", async () => {
+    respond();
+    await open();
+    await choose(languagePicker(), "hi_IN");
+    const groups = [...container.querySelectorAll("[data-group]")];
+    assert.deepEqual(
+      groups.map((g) => g.getAttribute("data-group")),
+      ["categories", "rights", "notice"],
+    );
+    assert.include(groups[1].textContent, "Rights");
+    assert.include(groups[1].textContent, "1 missing");
+    assert.include(row("categories.SCREENING").textContent, "Screening");
+    assert.include(
+      row("categories.SCREENING").textContent,
+      "categories.SCREENING",
+    );
+  });
+
+  it("keeps the language labels above their boxes, so they never sit on the first option", async () => {
+    respond();
+    await open();
+    const labels = [...container.querySelectorAll("label")].filter((l) =>
+      ["Language", "Add language"].includes(l.textContent.trim()),
+    );
+    assert.equal(labels.length, 2);
+    labels.forEach((l) => assert.equal(l.getAttribute("data-shrink"), "true"));
   });
 });
