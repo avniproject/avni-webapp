@@ -3,17 +3,9 @@ import { isEqual } from "lodash";
 import { useNavigate, useParams } from "react-router-dom";
 import { useSelector } from "react-redux";
 import { Title } from "react-admin";
-import {
-  Alert,
-  Box,
-  Button,
-  Chip,
-  Tab,
-  Tabs,
-  TextField,
-  Typography,
-} from "@mui/material";
+import { Alert, Box, Button, Chip, Tab, Tabs, Typography } from "@mui/material";
 import { Privilege } from "openchs-models";
+import NativeSelectField from "../../common/components/NativeSelectField";
 import UserInfo from "../../common/model/UserInfo";
 import reportsApi from "../../reports/api";
 import {
@@ -440,35 +432,33 @@ const ConsentNoticePage = () => {
           <Typography gutterBottom>
             No notice yet. Start one from the sample for your domain.
           </Typography>
-          <TextField
-            select
-            label="Domain"
-            value={domain}
-            disabled={!canEdit}
-            onChange={(e) => setDomain(e.target.value)}
-            slotProps={{
-              select: { native: true },
-              htmlInput: { "aria-label": "Domain" },
-            }}
-            sx={{ minWidth: 240, mr: 2 }}
-          >
-            <option value="">Choose a domain</option>
-            {(
-              (options && options.lists && options.lists.domainSamples) ||
-              []
-            ).map((sample) => (
-              <option key={sample.code} value={sample.code}>
-                {sample.label}
-              </option>
-            ))}
-          </TextField>
-          <Button
-            variant="contained"
-            onClick={start}
-            disabled={!canEdit || !domain || busy}
-          >
-            Start
-          </Button>
+          <Box sx={{ display: "flex", alignItems: "center", gap: 2 }}>
+            <NativeSelectField
+              label="Domain"
+              value={domain}
+              disabled={!canEdit}
+              onChange={(e) => setDomain(e.target.value)}
+              slotProps={{ htmlInput: { "aria-label": "Domain" } }}
+              sx={{ width: 320 }}
+            >
+              <option value="">Choose a domain</option>
+              {(
+                (options && options.lists && options.lists.domainSamples) ||
+                []
+              ).map((sample) => (
+                <option key={sample.code} value={sample.code}>
+                  {sample.label}
+                </option>
+              ))}
+            </NativeSelectField>
+            <Button
+              variant="contained"
+              onClick={start}
+              disabled={!canEdit || !domain || busy}
+            >
+              Start
+            </Button>
+          </Box>
         </Box>
       )}
       {notice && (

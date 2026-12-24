@@ -110,6 +110,13 @@ describe("ConsentNoticePage: tabs, the first draft and read-only", () => {
       (option) => option.textContent,
     );
     assert.deepEqual(domains, ["Choose a domain", "Health", "Education"]);
+    // The label sits above the box, not on top of "Choose a domain".
+    assert.equal(
+      [...document.body.querySelectorAll("label")]
+        .find((label) => label.textContent.trim() === "Domain")
+        .getAttribute("data-shrink"),
+      "true",
+    );
     assert.isTrue(buttonNamed("Start").disabled);
 
     await choose(field("Domain"), "HEALTH");

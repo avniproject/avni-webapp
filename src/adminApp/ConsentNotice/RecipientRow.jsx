@@ -1,8 +1,9 @@
 import { memo } from "react";
-import { Box, IconButton, Paper, TextField } from "@mui/material";
-import { Delete } from "@mui/icons-material";
+import { Box, TextField } from "@mui/material";
+import NativeSelectField from "../../common/components/NativeSelectField";
+import CollapsibleItem from "./CollapsibleItem";
 import { MultipleEntitySelect } from "../../common/components/MultipleEntitySelect";
-import { choicesFor, pickedUuids, selected } from "./noticeOptions";
+import { choicesFor, labelOf, pickedUuids, selected } from "./noticeOptions";
 import { ProblemLines } from "./PurposeRow";
 
 // One recipient: who receives the information, by type and name, and for which purposes.
@@ -20,30 +21,44 @@ const RecipientRow = memo(
     const n = index + 1;
     const change = (patch) => onChange(recipient.uuid, patch);
     return (
-      <Paper
-        variant="outlined"
-        sx={{ p: 2, mb: 2 }}
-        data-recipient={recipient.uuid}
+      <CollapsibleItem
+        dataAttribute={{ "data-recipient": recipient.uuid }}
+        title={`Recipient ${n}: ${
+          recipient.typeCode
+            ? labelOf(recipientTypes, recipient.typeCode)
+            : "No type yet"
+        }`}
+        summary={[
+          recipient.names,
+          (recipient.purposeUuids || []).length === 1
+            ? "1 purpose"
+            : `${(recipient.purposeUuids || []).length} purposes`,
+        ]
+          .filter(Boolean)
+          .join(" · ")}
+        startsOpen={index === 0 || !recipient.typeCode}
+        hasProblems={(problems || []).length > 0}
+        removeLabel={`Remove recipient ${n}`}
+        readOnly={readOnly}
+        onRemove={() => onRemove(recipient.uuid)}
       >
         <Box
           sx={{
-            display: "flex",
-            alignItems: "center",
+            display: "grid",
+            gridTemplateColumns: { xs: "1fr", md: "1fr 1fr" },
             gap: 2,
-            flexWrap: "wrap",
+            mb: 1,
           }}
         >
-          <TextField
-            select
+          <NativeSelectField
             label="Type"
             value={recipient.typeCode || ""}
             disabled={readOnly}
             onChange={(e) => change({ typeCode: e.target.value || null })}
             slotProps={{
-              select: { native: true },
               htmlInput: { "aria-label": `Recipient ${n} type` },
             }}
-            sx={{ minWidth: 260 }}
+            fullWidth
           >
             <option value="">Choose a type</option>
             {choicesFor(recipientTypes, recipient.typeCode).map((option) => (
@@ -51,22 +66,15 @@ const RecipientRow = memo(
                 {option.label}
               </option>
             ))}
-          </TextField>
+          </NativeSelectField>
           <TextField
             label="Names"
             value={recipient.names || ""}
             disabled={readOnly}
             onChange={(e) => change({ names: e.target.value })}
             slotProps={{ htmlInput: { "aria-label": `Recipient ${n} names` } }}
-            sx={{ minWidth: 300 }}
+            fullWidth
           />
-          <IconButton
-            aria-label={`Remove recipient ${n}`}
-            disabled={readOnly}
-            onClick={() => onRemove(recipient.uuid)}
-          >
-            <Delete />
-          </IconButton>
         </Box>
         <MultipleEntitySelect
           name="For the purposes"
@@ -78,7 +86,7 @@ const RecipientRow = memo(
           onChange={(picked) => change({ purposeUuids: pickedUuids(picked) })}
         />
         <ProblemLines problems={problems} />
-      </Paper>
+      </CollapsibleItem>
     );
   },
 );

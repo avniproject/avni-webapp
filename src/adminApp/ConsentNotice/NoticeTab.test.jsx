@@ -75,10 +75,13 @@ const optionTexts = (select) =>
   [...select.querySelectorAll("option")].map((option) => option.textContent);
 const checkbox = (label) =>
   container.querySelector(`input[type="checkbox"][aria-label="${label}"]`);
+// Opening and closing a section or an item changes nothing, so those toggles are not counted.
 const writeControls = () =>
   [...container.querySelectorAll("input, textarea, select, button")].filter(
     (input) =>
-      input.type !== "hidden" && input.getAttribute("aria-hidden") !== "true",
+      input.type !== "hidden" &&
+      input.getAttribute("aria-hidden") !== "true" &&
+      !input.hasAttribute("aria-expanded"),
   );
 
 beforeEach(() => {
@@ -295,5 +298,80 @@ describe("NoticeTab", () => {
         control.getAttribute("aria-label") || control.textContent,
       ),
     );
+  });
+});
+
+describe("NoticeTab: sections and items that open and close", () => {
+  const purposeBox = (uuid) =>
+    container.querySelector(`[data-purpose="${uuid}"]`);
+  const isOpen = (element) =>
+    element.querySelector("[aria-expanded]").getAttribute("aria-expanded") ===
+    "true";
+
+  it("sums up each purpose on its closed header: name, category and counts", async () => {
+    await open(
+      draft({
+        purposes: [purpose(), purpose({ uuid: "p2", name: "Referral" })],
+      }),
+    );
+    const header = purposeBox("p2").querySelector("[aria-expanded]");
+    assert.include(header.textContent, "Purpose 2: Referral");
+    assert.include(
+      header.textContent,
+      "Screening and early detection · 1 form · 1 data item · 1 tag",
+    );
+  });
+
+  it("opens the first purpose and closes the rest", async () => {
+    await open(
+      draft({
+        purposes: [purpose(), purpose({ uuid: "p2", name: "Referral" })],
+      }),
+    );
+    assert.isTrue(isOpen(purposeBox("p1")));
+    assert.isFalse(isOpen(purposeBox("p2")));
+  });
+
+  it("opens a closed purpose when a save names a problem in it", async () => {
+    await open(
+      draft({
+        purposes: [purpose(), purpose({ uuid: "p2", name: "Referral" })],
+      }),
+      {
+        problems: [
+          { elementUuid: "p2", field: "name", message: "Name is taken" },
+        ],
+      },
+    );
+    assert.isTrue(isOpen(purposeBox("p2")));
+    assert.include(purposeBox("p2").textContent, "Name is taken");
+  });
+
+  it("opens a newly added purpose", async () => {
+    await open();
+    await click(buttonNamed("Add purpose"));
+    const added = latest.purposes[1];
+    assert.isTrue(isOpen(purposeBox(added.uuid)));
+    assert.include(purposeBox(added.uuid).textContent, "No name yet");
+  });
+
+  it("puts the notice in sections that start open, each with a short summary", async () => {
+    await open();
+    const sections = [...container.querySelectorAll("[data-section]")];
+    assert.deepEqual(
+      sections.map((section) => section.getAttribute("data-section")),
+      ["purposes", "recipients", "retention", "withdrawal"],
+    );
+    sections.forEach((section) => assert.isTrue(isOpen(section)));
+    assert.include(sections[0].textContent, "1 purpose");
+    assert.include(sections[1].textContent, "1 recipient");
+  });
+
+  it("keeps every drop-down label above its box", async () => {
+    await open(draft({ retentionUnit: null }));
+    const label = [...container.querySelectorAll("label")].find(
+      (l) => l.textContent.trim() === "Unit",
+    );
+    assert.equal(label.getAttribute("data-shrink"), "true");
   });
 });

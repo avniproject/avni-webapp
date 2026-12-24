@@ -1,5 +1,8 @@
 import { useCallback, useMemo, useState } from "react";
 import {
+  Accordion,
+  AccordionDetails,
+  AccordionSummary,
   Box,
   Button,
   Checkbox,
@@ -8,10 +11,12 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
+import { ExpandMore } from "@mui/icons-material";
+import NativeSelectField from "../../common/components/NativeSelectField";
 import { default as UUID } from "uuid";
 import PurposeRow, { ProblemLines } from "./PurposeRow";
 import RecipientRow from "./RecipientRow";
-import { choicesFor, listOf, shownLabel } from "./noticeOptions";
+import { choicesFor, labelOf, listOf, shownLabel } from "./noticeOptions";
 import { purposeTitle } from "./publishChecks";
 
 const LISTS = [
@@ -99,17 +104,13 @@ const SingleChoice = ({
   readOnly,
   onChange,
 }) => (
-  <TextField
-    select
+  <NativeSelectField
     label={label}
     value={value || ""}
     disabled={readOnly}
     onChange={(e) => onChange(e.target.value || null)}
-    slotProps={{
-      select: { native: true },
-      htmlInput: { "aria-label": ariaLabel },
-    }}
-    sx={{ minWidth: 240, mr: 2 }}
+    slotProps={{ htmlInput: { "aria-label": ariaLabel } }}
+    sx={{ minWidth: 240 }}
   >
     <option value="">{prompt}</option>
     {choicesFor(list, value).map((option) => (
@@ -117,8 +118,46 @@ const SingleChoice = ({
         {option.label}
       </option>
     ))}
-  </TextField>
+  </NativeSelectField>
 );
+
+// One part of the notice, under a heading that opens and closes it. Every part starts open.
+const NoticeSection = ({ name, title, summary, children }) => (
+  <Accordion
+    defaultExpanded
+    disableGutters
+    elevation={0}
+    sx={{
+      mb: 2,
+      border: 1,
+      borderColor: "divider",
+      borderRadius: 1,
+      "&:before": { display: "none" },
+    }}
+    data-section={name}
+  >
+    <AccordionSummary
+      expandIcon={<ExpandMore />}
+      sx={{ backgroundColor: "grey.50", borderRadius: 1 }}
+    >
+      <Typography variant="h6" component="span" sx={{ mr: 2 }}>
+        {title}
+      </Typography>
+      {summary && (
+        <Typography
+          component="span"
+          color="text.secondary"
+          sx={{ alignSelf: "center" }}
+        >
+          {summary}
+        </Typography>
+      )}
+    </AccordionSummary>
+    <AccordionDetails>{children}</AccordionDetails>
+  </Accordion>
+);
+
+const howMany = (count, one, many) => `${count} ${count === 1 ? one : many}`;
 
 // The Notice tab: purposes, recipients, retention, withdrawal and reply days, every option from Avni's lists in
 // English. onChange takes an updater of the whole notice, so the page always holds the whole notice to save.
@@ -233,176 +272,213 @@ const NoticeTab = ({
       ],
     });
 
+  const retentionSummary =
+    notice.retentionCount != null && notice.retentionUnit
+      ? `${notice.retentionCount} ${labelOf(lists.retentionUnits, notice.retentionUnit)}`
+      : "Not set yet";
+  const withdrawalSummary = howMany(
+    channels.filter(
+      (channel) =>
+        alwaysOn.includes(channel.code) ||
+        chosenChannels.includes(channel.code),
+    ).length,
+    "way",
+    "ways",
+  );
+
   return (
     <Box>
       <NoticeProblems place="other" placed={placed} />
-      <Typography variant="h6">Purposes</Typography>
-      {purposes.map((purpose, index) => (
-        <PurposeRow
-          key={purpose.uuid}
-          purpose={purpose}
-          index={index}
-          lists={lists}
-          offered={offered}
-          orgDataItems={orgDataItems}
-          readOnly={readOnly}
-          problems={placed.byElement[purpose.uuid] || EMPTY}
-          onChange={changePurpose}
-          onRemove={removePurpose}
-        />
-      ))}
-      <Button
-        disabled={readOnly}
-        onClick={() =>
-          onChange((prev) => ({
-            ...prev,
-            purposes: [
-              ...(prev.purposes || []),
-              newPurpose((prev.purposes || []).length),
-            ],
-          }))
-        }
-        sx={{ mb: 3 }}
+      <NoticeSection
+        name="purposes"
+        title="Purposes"
+        summary={howMany(purposes.length, "purpose", "purposes")}
       >
-        Add purpose
-      </Button>
+        {purposes.map((purpose, index) => (
+          <PurposeRow
+            key={purpose.uuid}
+            purpose={purpose}
+            index={index}
+            lists={lists}
+            offered={offered}
+            orgDataItems={orgDataItems}
+            readOnly={readOnly}
+            problems={placed.byElement[purpose.uuid] || EMPTY}
+            onChange={changePurpose}
+            onRemove={removePurpose}
+          />
+        ))}
+        <Button
+          disabled={readOnly}
+          onClick={() =>
+            onChange((prev) => ({
+              ...prev,
+              purposes: [
+                ...(prev.purposes || []),
+                newPurpose((prev.purposes || []).length),
+              ],
+            }))
+          }
+        >
+          Add purpose
+        </Button>
+      </NoticeSection>
 
-      <Typography variant="h6">Who receives the information</Typography>
-      {recipients.map((recipient, index) => (
-        <RecipientRow
-          key={recipient.uuid}
-          recipient={recipient}
-          index={index}
-          recipientTypes={lists.recipientTypes}
-          purposeOptions={purposeOptions}
-          readOnly={readOnly}
-          problems={placed.byElement[recipient.uuid] || EMPTY}
-          onChange={changeRecipient}
-          onRemove={removeRecipient}
-        />
-      ))}
-      <Button
-        disabled={readOnly}
-        onClick={() =>
-          onChange((prev) => ({
-            ...prev,
-            recipients: [...(prev.recipients || []), newRecipient()],
-          }))
-        }
-        sx={{ mb: 3 }}
+      <NoticeSection
+        name="recipients"
+        title="Who receives the information"
+        summary={howMany(recipients.length, "recipient", "recipients")}
       >
-        Add recipient
-      </Button>
-
-      <Typography variant="h6">How long information is kept</Typography>
-      <Box sx={{ display: "flex", flexWrap: "wrap", gap: 2, mb: 3 }}>
-        <TextField
-          label="Keep for"
-          type="number"
-          value={
-            badRetention !== undefined
-              ? badRetention
-              : notice.retentionCount == null
-                ? ""
-                : notice.retentionCount
-          }
+        {recipients.map((recipient, index) => (
+          <RecipientRow
+            key={recipient.uuid}
+            recipient={recipient}
+            index={index}
+            recipientTypes={lists.recipientTypes}
+            purposeOptions={purposeOptions}
+            readOnly={readOnly}
+            problems={placed.byElement[recipient.uuid] || EMPTY}
+            onChange={changeRecipient}
+            onRemove={removeRecipient}
+          />
+        ))}
+        <Button
           disabled={readOnly}
-          error={badRetention !== undefined}
-          helperText={
-            badRetention !== undefined
-              ? "Keep for must be a whole number of 1 or more"
-              : undefined
+          onClick={() =>
+            onChange((prev) => ({
+              ...prev,
+              recipients: [...(prev.recipients || []), newRecipient()],
+            }))
           }
-          onChange={(e) => {
-            const text = e.target.value;
-            const bad = text !== "" && !validRetention(text);
-            setBadRetention(bad ? text : undefined);
-            setField({
-              retentionCount: bad ? null : wholeNumberOrNull(text),
-            });
-          }}
-          slotProps={{
-            htmlInput: { "aria-label": "Keep for", min: 1, step: 1 },
-          }}
-        />
-        <SingleChoice
-          label="Unit"
-          ariaLabel="Unit"
-          prompt="Choose a unit"
-          list={lists.retentionUnits}
-          value={notice.retentionUnit}
-          readOnly={readOnly}
-          onChange={(code) => setField({ retentionUnit: code })}
-        />
-        <SingleChoice
-          label="Counted from"
-          ariaLabel="Counted from"
-          prompt="Choose when it starts"
-          list={lists.retentionTriggers}
-          value={notice.retentionTrigger}
-          readOnly={readOnly}
-          onChange={(code) => setField({ retentionTrigger: code })}
-        />
-      </Box>
+        >
+          Add recipient
+        </Button>
+      </NoticeSection>
 
-      <NoticeProblems place="retention" placed={placed} />
+      <NoticeSection
+        name="retention"
+        title="How long information is kept"
+        summary={retentionSummary}
+      >
+        <Box sx={{ display: "flex", flexWrap: "wrap", gap: 2, mb: 1 }}>
+          <TextField
+            label="Keep for"
+            type="number"
+            value={
+              badRetention !== undefined
+                ? badRetention
+                : notice.retentionCount == null
+                  ? ""
+                  : notice.retentionCount
+            }
+            disabled={readOnly}
+            error={badRetention !== undefined}
+            helperText={
+              badRetention !== undefined
+                ? "Keep for must be a whole number of 1 or more"
+                : undefined
+            }
+            onChange={(e) => {
+              const text = e.target.value;
+              const bad = text !== "" && !validRetention(text);
+              setBadRetention(bad ? text : undefined);
+              setField({
+                retentionCount: bad ? null : wholeNumberOrNull(text),
+              });
+            }}
+            slotProps={{
+              htmlInput: { "aria-label": "Keep for", min: 1, step: 1 },
+            }}
+          />
+          <SingleChoice
+            label="Unit"
+            ariaLabel="Unit"
+            prompt="Choose a unit"
+            list={lists.retentionUnits}
+            value={notice.retentionUnit}
+            readOnly={readOnly}
+            onChange={(code) => setField({ retentionUnit: code })}
+          />
+          <SingleChoice
+            label="Counted from"
+            ariaLabel="Counted from"
+            prompt="Choose when it starts"
+            list={lists.retentionTriggers}
+            value={notice.retentionTrigger}
+            readOnly={readOnly}
+            onChange={(code) => setField({ retentionTrigger: code })}
+          />
+        </Box>
 
-      <Typography variant="h6">How someone can withdraw</Typography>
-      <FormGroup sx={{ mb: 2 }}>
-        {channels.map((channel) => {
-          const locked = alwaysOn.includes(channel.code);
-          return (
-            <FormControlLabel
-              key={channel.code}
-              label={shownLabel(lists.withdrawalChannels, channel)}
-              control={
-                <Checkbox
-                  checked={locked || chosenChannels.includes(channel.code)}
-                  disabled={readOnly || locked}
-                  onChange={(e) =>
-                    !locked && toggleChannel(channel.code, e.target.checked)
-                  }
-                  slotProps={{
-                    input: { "aria-label": channel.label || channel.code },
-                  }}
-                />
-              }
-            />
-          );
-        })}
-      </FormGroup>
-      <NoticeProblems place="withdrawalChannels" placed={placed} />
-      <Box sx={{ display: "flex", flexWrap: "wrap", gap: 2, mb: 3 }}>
-        <SingleChoice
-          label="When someone withdraws"
-          ariaLabel="Withdrawal effect"
-          prompt="Choose what happens"
-          list={lists.withdrawalEffects}
-          value={notice.withdrawalEffect}
-          readOnly={readOnly}
-          onChange={(code) => setField({ withdrawalEffect: code })}
-        />
-        <TextField
-          label="Days to reply"
-          type="number"
-          value={notice.replyDays == null ? "" : notice.replyDays}
-          disabled={readOnly}
-          error={replyDaysOutOfRange(notice.replyDays)}
-          helperText={
-            replyDaysOutOfRange(notice.replyDays)
-              ? "Reply days must be from 1 to 90"
-              : " "
-          }
-          onChange={(e) =>
-            setField({ replyDays: wholeNumberOrNull(e.target.value) })
-          }
-          slotProps={{
-            htmlInput: { "aria-label": "Reply days", min: 1, max: 90, step: 1 },
-          }}
-        />
-      </Box>
-      <NoticeProblems place="withdrawalEffect" placed={placed} />
-      <NoticeProblems place="replyDays" placed={placed} />
+        <NoticeProblems place="retention" placed={placed} />
+      </NoticeSection>
+
+      <NoticeSection
+        name="withdrawal"
+        title="How someone can withdraw"
+        summary={withdrawalSummary}
+      >
+        <FormGroup sx={{ mb: 2 }}>
+          {channels.map((channel) => {
+            const locked = alwaysOn.includes(channel.code);
+            return (
+              <FormControlLabel
+                key={channel.code}
+                label={shownLabel(lists.withdrawalChannels, channel)}
+                control={
+                  <Checkbox
+                    checked={locked || chosenChannels.includes(channel.code)}
+                    disabled={readOnly || locked}
+                    onChange={(e) =>
+                      !locked && toggleChannel(channel.code, e.target.checked)
+                    }
+                    slotProps={{
+                      input: { "aria-label": channel.label || channel.code },
+                    }}
+                  />
+                }
+              />
+            );
+          })}
+        </FormGroup>
+        <NoticeProblems place="withdrawalChannels" placed={placed} />
+        <Box sx={{ display: "flex", flexWrap: "wrap", gap: 2, mb: 1 }}>
+          <SingleChoice
+            label="When someone withdraws"
+            ariaLabel="Withdrawal effect"
+            prompt="Choose what happens"
+            list={lists.withdrawalEffects}
+            value={notice.withdrawalEffect}
+            readOnly={readOnly}
+            onChange={(code) => setField({ withdrawalEffect: code })}
+          />
+          <TextField
+            label="Days to reply"
+            type="number"
+            value={notice.replyDays == null ? "" : notice.replyDays}
+            disabled={readOnly}
+            error={replyDaysOutOfRange(notice.replyDays)}
+            helperText={
+              replyDaysOutOfRange(notice.replyDays)
+                ? "Reply days must be from 1 to 90"
+                : " "
+            }
+            onChange={(e) =>
+              setField({ replyDays: wholeNumberOrNull(e.target.value) })
+            }
+            slotProps={{
+              htmlInput: {
+                "aria-label": "Reply days",
+                min: 1,
+                max: 90,
+                step: 1,
+              },
+            }}
+          />
+        </Box>
+        <NoticeProblems place="withdrawalEffect" placed={placed} />
+        <NoticeProblems place="replyDays" placed={placed} />
+      </NoticeSection>
     </Box>
   );
 };

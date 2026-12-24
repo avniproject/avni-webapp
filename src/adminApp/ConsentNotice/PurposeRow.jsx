@@ -1,11 +1,13 @@
 import { memo } from "react";
-import { Box, IconButton, Paper, TextField, Typography } from "@mui/material";
-import { Delete } from "@mui/icons-material";
+import { Box, TextField, Typography } from "@mui/material";
+import NativeSelectField from "../../common/components/NativeSelectField";
+import CollapsibleItem from "./CollapsibleItem";
 import { MultipleEntitySelect } from "../../common/components/MultipleEntitySelect";
 import {
   choicesFor,
   codeOptions,
   entityOptions,
+  labelOf,
   pickedUuids,
   selected,
 } from "./noticeOptions";
@@ -44,6 +46,26 @@ export const ProblemLines = ({ problems }) =>
     </Typography>
   ));
 
+const counted = (count, one, many) => `${count} ${count === 1 ? one : many}`;
+
+// The line shown for a purpose while it is closed: its category and how much it covers.
+export const purposeSummary = (purpose, categories) => {
+  const parts = [];
+  if (purpose.categoryCode)
+    parts.push(labelOf(categories, purpose.categoryCode));
+  parts.push(counted((purpose.links || []).length, "form", "forms"));
+  parts.push(
+    counted(
+      (purpose.dataItemCodes || []).length +
+        (purpose.orgDataItemUuids || []).length,
+      "data item",
+      "data items",
+    ),
+  );
+  parts.push(counted((purpose.tagCodes || []).length, "tag", "tags"));
+  return parts.join(" · ");
+};
+
 // One purpose. Memoised, with stable callbacks from the tab, so typing in one purpose does not re-render the others.
 const PurposeRow = memo(
   ({
@@ -61,17 +83,22 @@ const PurposeRow = memo(
     const change = (patch) => onChange(purpose.uuid, patch);
     const detail = purpose.detail || "";
     return (
-      <Paper
-        variant="outlined"
-        sx={{ p: 2, mb: 2 }}
-        data-purpose={purpose.uuid}
+      <CollapsibleItem
+        dataAttribute={{ "data-purpose": purpose.uuid }}
+        title={`Purpose ${n}: ${purpose.name || "No name yet"}`}
+        summary={purposeSummary(purpose, lists.categories)}
+        startsOpen={index === 0 || !purpose.name}
+        hasProblems={(problems || []).length > 0}
+        removeLabel={`Remove purpose ${n}`}
+        readOnly={readOnly}
+        onRemove={() => onRemove(purpose.uuid)}
       >
         <Box
           sx={{
-            display: "flex",
-            alignItems: "center",
+            display: "grid",
+            gridTemplateColumns: { xs: "1fr", md: "1fr 1fr" },
             gap: 2,
-            flexWrap: "wrap",
+            mb: 1,
           }}
         >
           <TextField
@@ -80,19 +107,17 @@ const PurposeRow = memo(
             disabled={readOnly}
             onChange={(e) => change({ name: e.target.value })}
             slotProps={{ htmlInput: { "aria-label": `Purpose ${n} name` } }}
-            sx={{ minWidth: 300 }}
+            fullWidth
           />
-          <TextField
-            select
+          <NativeSelectField
             label="Category"
             value={purpose.categoryCode || ""}
             disabled={readOnly}
             onChange={(e) => change({ categoryCode: e.target.value || null })}
             slotProps={{
-              select: { native: true },
               htmlInput: { "aria-label": `Purpose ${n} category` },
             }}
-            sx={{ minWidth: 260 }}
+            fullWidth
           >
             <option value="">Choose a category</option>
             {choicesFor(lists.categories, purpose.categoryCode).map(
@@ -102,14 +127,7 @@ const PurposeRow = memo(
                 </option>
               ),
             )}
-          </TextField>
-          <IconButton
-            aria-label={`Remove purpose ${n}`}
-            disabled={readOnly}
-            onClick={() => onRemove(purpose.uuid)}
-          >
-            <Delete />
-          </IconButton>
+          </NativeSelectField>
         </Box>
         <MultipleEntitySelect
           name="Forms it covers"
@@ -177,7 +195,7 @@ const PurposeRow = memo(
           sx={{ mt: 2 }}
         />
         <ProblemLines problems={problems} />
-      </Paper>
+      </CollapsibleItem>
     );
   },
 );
