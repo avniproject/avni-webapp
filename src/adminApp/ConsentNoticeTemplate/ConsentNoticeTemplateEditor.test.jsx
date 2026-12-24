@@ -794,6 +794,10 @@ describe("ConsentNoticeTemplateEditor: items in readable groups", () => {
     );
     assert.include(groups[1].textContent, "Rights");
     assert.include(groups[1].textContent, "1 missing");
+    // Only groups with wording missing start open.
+    const isOpen = (g) =>
+      g.querySelector("[aria-expanded]").getAttribute("aria-expanded");
+    assert.deepEqual(groups.map(isOpen), ["false", "true", "true"]);
     assert.include(row("categories.SCREENING").textContent, "Screening");
     assert.include(
       row("categories.SCREENING").textContent,

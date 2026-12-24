@@ -377,7 +377,6 @@ const ConsentNoticeTemplateEditor = () => {
   const groups = groupedItemKeys(keys);
   const english = contentOf(set, "en");
   const saved = contentOf(set, locale);
-  const anyMissing = keys.some((key) => isBlank(saved[key]));
   const isEnglish = locale === "en";
   const readOnly = set.status === "released";
   const notAdded = localeChoices.filter(
@@ -535,11 +534,12 @@ const ConsentNoticeTemplateEditor = () => {
               Collapse all
             </Button>
           </Box>
-          {groups.map(({ group, title, keys: groupKeys }, index) => {
+          {groups.map(({ group, title, keys: groupKeys }) => {
             const missingCount = groupKeys.filter((key) =>
               isBlank(saved[key]),
             ).length;
-            const startsOpen = missingCount > 0 || (index === 0 && !anyMissing);
+            // A group starts open only when it has wording missing in this language.
+            const startsOpen = missingCount > 0;
             const isOpen = group in openGroups ? openGroups[group] : startsOpen;
             return (
               <Accordion
