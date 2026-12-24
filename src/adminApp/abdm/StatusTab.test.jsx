@@ -174,6 +174,27 @@ describe("Status tab", () => {
     expect(text()).toContain("No job has run yet");
   });
 
+  it("does not say sharing works when this server's background jobs are off", async () => {
+    await act(async () =>
+      root.render(
+        <StatusTab status={full({ jobsEnabled: false, jobs: {} })} />,
+      ),
+    );
+    expect(text()).toContain("background jobs are switched off on this server");
+    expect(rows()["Record sharing working"]).toBe(
+      "No: background jobs are switched off",
+    );
+    expect(text()).not.toContain("No job has run yet");
+  });
+
+  it("says nothing about background jobs when they are on, or when the server does not say", async () => {
+    for (const over of [{ jobsEnabled: true }, {}]) {
+      await act(async () => root.render(<StatusTab status={full(over)} />));
+      expect(text()).not.toContain("switched off");
+      expect(rows()["Record sharing working"]).toBe("Yes");
+    }
+  });
+
   it("queues the given-up visits again and says how many", async () => {
     api.requeueFailed.mockResolvedValue({ requeued: 2 });
     await act(async () => root.render(<StatusTab status={full()} />));

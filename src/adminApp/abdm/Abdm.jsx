@@ -202,6 +202,8 @@ export const StatusTab = ({ status, error, onRequeued }) => {
     ([a], [b]) => queueRank(a) - queueRank(b),
   );
   const jobs = Object.entries((status && status.jobs) || {});
+  // Only when the server says so: an older one does not send it.
+  const jobsOff = !!status && status.jobsEnabled === false;
   const requeue = () => {
     if (requeueOut.current) return;
     requeueOut.current = true;
@@ -243,10 +245,22 @@ export const StatusTab = ({ status, error, onRequeued }) => {
               rows below show what is missing.
             </Alert>
           )}
+          {jobsOff && (
+            <Alert severity="warning" style={{ marginBottom: 16 }}>
+              ABDM background jobs are switched off on this server. Visits are
+              not linked, and messages from Eka wait unread, including a
+              patient's approval or withdrawal of consent.
+            </Alert>
+          )}
           {table([
             ["ABHA", yesNo(status.abhaEnabled)],
             ["Record sharing switched on", yesNo(status.recordSharingEnabled)],
-            ["Record sharing working", yesNo(status.recordSharingOn)],
+            [
+              "Record sharing working",
+              status.recordSharingOn && jobsOff
+                ? "No: background jobs are switched off"
+                : yesNo(status.recordSharingOn),
+            ],
             ["Receiving records (HIU)", yesNo(status.hiuOn)],
             ["Eka environment", status.environment],
             ["HIP IDs", (status.hipIds || []).join(", ")],
@@ -295,7 +309,7 @@ export const StatusTab = ({ status, error, onRequeued }) => {
           <Typography variant="h6">Background jobs</Typography>
           {jobs.length === 0 ? (
             <Typography style={{ marginBottom: 16 }}>
-              No job has run yet.
+              {jobsOff ? "Switched off on this server." : "No job has run yet."}
             </Typography>
           ) : (
             table(jobs.map(([k, v]) => [JOB_TEXT[k] || k, jobText(v)]))
