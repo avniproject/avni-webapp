@@ -354,7 +354,7 @@ const NoticeTab = ({
 
       <NoticeSection
         name="recipients"
-        title="Who receives the information"
+        title="Recipients"
         summary={howMany(recipients.length, "recipient", "recipients")}
         hasProblems={recipients.some(
           (recipient) => placed.byElement[recipient.uuid],
@@ -390,7 +390,7 @@ const NoticeTab = ({
 
       <NoticeSection
         name="retention"
-        title="How long information is kept"
+        title="Retention"
         summary={retentionSummary}
         hasProblems={!!placed.byPlace.retention}
         expandSignal={expandSignal}
@@ -450,7 +450,7 @@ const NoticeTab = ({
 
       <NoticeSection
         name="withdrawal"
-        title="How someone can withdraw"
+        title="Withdrawal"
         summary={withdrawalSummary}
         hasProblems={
           !!(

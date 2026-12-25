@@ -420,6 +420,15 @@ describe("NoticeTab: sections and items that open and close", () => {
       ["purposes", "recipients", "retention", "withdrawal"],
     );
     sections.forEach((section) => assert.isFalse(isOpen(section)));
+    assert.deepEqual(
+      sections.map(
+        (section) =>
+          section.querySelector(
+            "[aria-expanded] h6, [aria-expanded] .MuiTypography-h6",
+          ).textContent,
+      ),
+      ["Purposes", "Recipients", "Retention", "Withdrawal"],
+    );
     assert.include(sections[0].textContent, "1 purpose");
     assert.include(sections[1].textContent, "1 recipient");
   });
