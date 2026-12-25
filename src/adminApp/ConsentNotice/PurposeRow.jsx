@@ -1,5 +1,5 @@
 import { memo } from "react";
-import { Box, TextField, Typography } from "@mui/material";
+import { Box, Link, TextField, Typography } from "@mui/material";
 import NativeSelectField from "../../common/components/NativeSelectField";
 import CollapsibleItem from "./CollapsibleItem";
 import { MultipleEntitySelect } from "../../common/components/MultipleEntitySelect";
@@ -78,6 +78,7 @@ const PurposeRow = memo(
     problems,
     onChange,
     onRemove,
+    expandSignal,
   }) => {
     const n = index + 1;
     const change = (patch) => onChange(purpose.uuid, patch);
@@ -87,7 +88,8 @@ const PurposeRow = memo(
         dataAttribute={{ "data-purpose": purpose.uuid }}
         title={`Purpose ${n}: ${purpose.name || "No name yet"}`}
         summary={purposeSummary(purpose, lists.categories)}
-        startsOpen={index === 0 || !purpose.name}
+        startsOpen={!purpose.name}
+        expandSignal={expandSignal}
         hasProblems={(problems || []).length > 0}
         removeLabel={`Remove purpose ${n}`}
         readOnly={readOnly}
@@ -162,6 +164,15 @@ const PurposeRow = memo(
             change({ orgDataItemUuids: pickedUuids(picked) })
           }
         />
+        {(orgDataItems || []).length === 0 && (
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+            No data items of this organisation yet. Add them in{" "}
+            <Link href="#/appdesigner/personalDataItem">
+              Personal Data Items
+            </Link>
+            .
+          </Typography>
+        )}
         <MultipleEntitySelect
           name="Tags"
           ariaLabel={`Purpose ${n} tags`}

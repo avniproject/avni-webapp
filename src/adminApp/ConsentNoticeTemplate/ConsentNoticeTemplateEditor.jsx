@@ -26,6 +26,7 @@ import {
 import { ExpandMore } from "@mui/icons-material";
 import { localeChoices } from "common/constants";
 import NativeSelectField from "common/components/NativeSelectField";
+import ExpandCollapseAll from "common/components/ExpandCollapseAll";
 import {
   addLanguage,
   createDraftFrom,
@@ -512,28 +513,18 @@ const ConsentNoticeTemplateEditor = () => {
               </NativeSelectField>
             )}
           </Box>
-          <Box sx={{ display: "flex", justifyContent: "flex-end", mb: 1 }}>
-            <Button
-              size="small"
-              onClick={() =>
-                setOpenGroups(
-                  Object.fromEntries(groups.map(({ group }) => [group, true])),
-                )
-              }
-            >
-              Expand all
-            </Button>
-            <Button
-              size="small"
-              onClick={() =>
-                setOpenGroups(
-                  Object.fromEntries(groups.map(({ group }) => [group, false])),
-                )
-              }
-            >
-              Collapse all
-            </Button>
-          </Box>
+          <ExpandCollapseAll
+            onExpand={() =>
+              setOpenGroups(
+                Object.fromEntries(groups.map(({ group }) => [group, true])),
+              )
+            }
+            onCollapse={() =>
+              setOpenGroups(
+                Object.fromEntries(groups.map(({ group }) => [group, false])),
+              )
+            }
+          />
           {groups.map(({ group, title, keys: groupKeys }) => {
             const missingCount = groupKeys.filter((key) =>
               isBlank(saved[key]),

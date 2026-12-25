@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Accordion,
   AccordionDetails,
@@ -13,6 +13,7 @@ import {
 } from "@mui/material";
 import { ExpandMore } from "@mui/icons-material";
 import NativeSelectField from "../../common/components/NativeSelectField";
+import ExpandCollapseAll from "../../common/components/ExpandCollapseAll";
 import { default as UUID } from "uuid";
 import PurposeRow, { ProblemLines } from "./PurposeRow";
 import RecipientRow from "./RecipientRow";
@@ -121,41 +122,59 @@ const SingleChoice = ({
   </NativeSelectField>
 );
 
-// One part of the notice, under a heading that opens and closes it. Every part starts open.
-const NoticeSection = ({ name, title, summary, children }) => (
-  <Accordion
-    defaultExpanded
-    disableGutters
-    elevation={0}
-    sx={{
-      mb: 2,
-      border: 1,
-      borderColor: "divider",
-      borderRadius: 1,
-      "&:before": { display: "none" },
-    }}
-    data-section={name}
-  >
-    <AccordionSummary
-      expandIcon={<ExpandMore />}
-      sx={{ backgroundColor: "grey.50", borderRadius: 1 }}
+// One part of the notice, under a heading that opens and closes it. Every part starts closed, opens with Expand all,
+// and opens by itself when a save names a problem inside it.
+const NoticeSection = ({
+  name,
+  title,
+  summary,
+  hasProblems,
+  expandSignal,
+  children,
+}) => {
+  const [open, setOpen] = useState(!!hasProblems);
+  useEffect(() => {
+    if (hasProblems) setOpen(true);
+  }, [hasProblems]);
+  useEffect(() => {
+    if (expandSignal) setOpen(expandSignal.open);
+  }, [expandSignal]);
+  return (
+    <Accordion
+      expanded={open}
+      onChange={(event, next) => setOpen(next)}
+      disableGutters
+      elevation={0}
+      sx={{
+        mb: 2,
+        border: 1,
+        borderColor: "divider",
+        borderRadius: 1,
+        "&:before": { display: "none" },
+      }}
+      data-section={name}
     >
-      <Typography variant="h6" component="span" sx={{ mr: 2 }}>
-        {title}
-      </Typography>
-      {summary && (
-        <Typography
-          component="span"
-          color="text.secondary"
-          sx={{ alignSelf: "center" }}
-        >
-          {summary}
+      <AccordionSummary
+        expandIcon={<ExpandMore />}
+        sx={{ backgroundColor: "grey.50", borderRadius: 1 }}
+      >
+        <Typography variant="h6" component="span" sx={{ mr: 2 }}>
+          {title}
         </Typography>
-      )}
-    </AccordionSummary>
-    <AccordionDetails>{children}</AccordionDetails>
-  </Accordion>
-);
+        {summary && (
+          <Typography
+            component="span"
+            color="text.secondary"
+            sx={{ alignSelf: "center" }}
+          >
+            {summary}
+          </Typography>
+        )}
+      </AccordionSummary>
+      <AccordionDetails>{children}</AccordionDetails>
+    </Accordion>
+  );
+};
 
 const howMany = (count, one, many) => `${count} ${count === 1 ? one : many}`;
 
@@ -172,6 +191,8 @@ const NoticeTab = ({
 }) => {
   // What was typed in "Keep for" when it is not a whole number of 1 or more; the notice holds no count then.
   const [badRetention, setBadRetention] = useState();
+  // Set by Expand all and Collapse all; each section and item follows it when it changes.
+  const [expandSignal, setExpandSignal] = useState();
   const lists = useMemo(
     () =>
       Object.fromEntries(LISTS.map((name) => [name, listOf(options, name)])),
@@ -289,10 +310,16 @@ const NoticeTab = ({
   return (
     <Box>
       <NoticeProblems place="other" placed={placed} />
+      <ExpandCollapseAll
+        onExpand={() => setExpandSignal({ open: true })}
+        onCollapse={() => setExpandSignal({ open: false })}
+      />
       <NoticeSection
         name="purposes"
         title="Purposes"
         summary={howMany(purposes.length, "purpose", "purposes")}
+        hasProblems={purposes.some((purpose) => placed.byElement[purpose.uuid])}
+        expandSignal={expandSignal}
       >
         {purposes.map((purpose, index) => (
           <PurposeRow
@@ -306,6 +333,7 @@ const NoticeTab = ({
             problems={placed.byElement[purpose.uuid] || EMPTY}
             onChange={changePurpose}
             onRemove={removePurpose}
+            expandSignal={expandSignal}
           />
         ))}
         <Button
@@ -328,6 +356,10 @@ const NoticeTab = ({
         name="recipients"
         title="Who receives the information"
         summary={howMany(recipients.length, "recipient", "recipients")}
+        hasProblems={recipients.some(
+          (recipient) => placed.byElement[recipient.uuid],
+        )}
+        expandSignal={expandSignal}
       >
         {recipients.map((recipient, index) => (
           <RecipientRow
@@ -340,6 +372,7 @@ const NoticeTab = ({
             problems={placed.byElement[recipient.uuid] || EMPTY}
             onChange={changeRecipient}
             onRemove={removeRecipient}
+            expandSignal={expandSignal}
           />
         ))}
         <Button
@@ -359,6 +392,8 @@ const NoticeTab = ({
         name="retention"
         title="How long information is kept"
         summary={retentionSummary}
+        hasProblems={!!placed.byPlace.retention}
+        expandSignal={expandSignal}
       >
         <Box sx={{ display: "flex", flexWrap: "wrap", gap: 2, mb: 1 }}>
           <TextField
@@ -417,6 +452,14 @@ const NoticeTab = ({
         name="withdrawal"
         title="How someone can withdraw"
         summary={withdrawalSummary}
+        hasProblems={
+          !!(
+            placed.byPlace.withdrawalChannels ||
+            placed.byPlace.withdrawalEffect ||
+            placed.byPlace.replyDays
+          )
+        }
+        expandSignal={expandSignal}
       >
         <FormGroup sx={{ mb: 2 }}>
           {channels.map((channel) => {

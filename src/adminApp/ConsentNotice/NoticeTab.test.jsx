@@ -81,7 +81,8 @@ const writeControls = () =>
     (input) =>
       input.type !== "hidden" &&
       input.getAttribute("aria-hidden") !== "true" &&
-      !input.hasAttribute("aria-expanded"),
+      !input.hasAttribute("aria-expanded") &&
+      !["Expand all", "Collapse all"].includes(input.textContent.trim()),
   );
 
 beforeEach(() => {
@@ -322,14 +323,70 @@ describe("NoticeTab: sections and items that open and close", () => {
     );
   });
 
-  it("opens the first purpose and closes the rest", async () => {
+  it("starts every purpose closed, and opens them all with Expand all", async () => {
     await open(
       draft({
         purposes: [purpose(), purpose({ uuid: "p2", name: "Referral" })],
       }),
     );
-    assert.isTrue(isOpen(purposeBox("p1")));
+    assert.isFalse(isOpen(purposeBox("p1")));
     assert.isFalse(isOpen(purposeBox("p2")));
+    await click(buttonNamed("Expand all"));
+    assert.isTrue(isOpen(purposeBox("p1")));
+    assert.isTrue(isOpen(purposeBox("p2")));
+    container
+      .querySelectorAll("[data-section]")
+      .forEach((section) => assert.isTrue(isOpen(section)));
+    await click(buttonNamed("Collapse all"));
+    assert.isFalse(isOpen(purposeBox("p1")));
+    container
+      .querySelectorAll("[data-section]")
+      .forEach((section) => assert.isFalse(isOpen(section)));
+  });
+
+  it("opens the section and the purpose a save names a problem in", async () => {
+    await open(draft(), {
+      problems: [
+        { elementUuid: "p1", field: "name", message: "Name is taken" },
+      ],
+    });
+    assert.isTrue(isOpen(container.querySelector('[data-section="purposes"]')));
+    assert.isTrue(isOpen(purposeBox("p1")));
+    assert.isFalse(
+      isOpen(container.querySelector('[data-section="recipients"]')),
+    );
+  });
+
+  it("shows where to add the organisation's own data items when it has none", async () => {
+    await act(async () =>
+      root.render(
+        <NoticeTab
+          notice={draft()}
+          options={theOptions}
+          offered={offered}
+          orgDataItems={[]}
+          readOnly={false}
+          problems={[]}
+          onChange={() => {}}
+        />,
+      ),
+    );
+    const hint = [...container.querySelectorAll("a")].find(
+      (a) => a.textContent === "Personal Data Items",
+    );
+    assert.equal(hint.getAttribute("href"), "#/appdesigner/personalDataItem");
+    assert.include(
+      purposeBox("p1").textContent,
+      "No data items of this organisation yet. Add them in Personal Data Items.",
+    );
+  });
+
+  it("shows no hint when the organisation has data items of its own", async () => {
+    await open();
+    assert.notInclude(
+      container.textContent,
+      "No data items of this organisation yet",
+    );
   });
 
   it("opens a closed purpose when a save names a problem in it", async () => {
@@ -355,14 +412,14 @@ describe("NoticeTab: sections and items that open and close", () => {
     assert.include(purposeBox(added.uuid).textContent, "No name yet");
   });
 
-  it("puts the notice in sections that start open, each with a short summary", async () => {
+  it("puts the notice in sections that start closed, each with a short summary", async () => {
     await open();
     const sections = [...container.querySelectorAll("[data-section]")];
     assert.deepEqual(
       sections.map((section) => section.getAttribute("data-section")),
       ["purposes", "recipients", "retention", "withdrawal"],
     );
-    sections.forEach((section) => assert.isTrue(isOpen(section)));
+    sections.forEach((section) => assert.isFalse(isOpen(section)));
     assert.include(sections[0].textContent, "1 purpose");
     assert.include(sections[1].textContent, "1 recipient");
   });

@@ -17,6 +17,7 @@ const RecipientRow = memo(
     problems,
     onChange,
     onRemove,
+    expandSignal,
   }) => {
     const n = index + 1;
     const change = (patch) => onChange(recipient.uuid, patch);
@@ -36,7 +37,8 @@ const RecipientRow = memo(
         ]
           .filter(Boolean)
           .join(" · ")}
-        startsOpen={index === 0 || !recipient.typeCode}
+        startsOpen={!recipient.typeCode}
+        expandSignal={expandSignal}
         hasProblems={(problems || []).length > 0}
         removeLabel={`Remove recipient ${n}`}
         readOnly={readOnly}

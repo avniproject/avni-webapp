@@ -10,7 +10,7 @@ import {
 import { Delete, ExpandMore } from "@mui/icons-material";
 
 // One purpose or recipient that opens and closes. Closed, it shows its title and a one-line summary.
-// It opens by itself when a save names a problem in it, so no problem stays hidden.
+// It opens by itself when a save names a problem in it, so no problem stays hidden, and follows Expand all.
 const CollapsibleItem = ({
   dataAttribute,
   title,
@@ -20,12 +20,16 @@ const CollapsibleItem = ({
   removeLabel,
   readOnly,
   onRemove,
+  expandSignal,
   children,
 }) => {
   const [open, setOpen] = useState(!!startsOpen || !!hasProblems);
   useEffect(() => {
     if (hasProblems) setOpen(true);
   }, [hasProblems]);
+  useEffect(() => {
+    if (expandSignal) setOpen(expandSignal.open);
+  }, [expandSignal]);
   return (
     <Accordion
       expanded={open}
