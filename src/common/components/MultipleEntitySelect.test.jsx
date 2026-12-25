@@ -72,4 +72,36 @@ describe("MultipleEntitySelect", () => {
     );
     assert.isTrue(input.disabled);
   });
+
+  it("opens its menu on the page body, above the fields around it", async () => {
+    await act(async () =>
+      root.render(
+        <MultipleEntitySelect
+          name="Encounter types"
+          ariaLabel="Encounter types"
+          selectedEntities={[]}
+          options={mapToOptions([anc, pnc])}
+          onChange={() => {}}
+        />,
+      ),
+    );
+    const input = container.querySelector(
+      'input[aria-label="Encounter types"]',
+    );
+    await act(async () => {
+      input.focus();
+      input.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }),
+      );
+    });
+    const option = [...document.querySelectorAll('[role="option"]')].find(
+      (candidate) => candidate.textContent === "PNC",
+    );
+    assert.isOk(option);
+    assert.isFalse(container.contains(option));
+    const zIndexes = [];
+    for (let e = option; e && e !== document.body; e = e.parentElement)
+      zIndexes.push(window.getComputedStyle(e).zIndex);
+    assert.include(zIndexes, "1500");
+  });
 });
