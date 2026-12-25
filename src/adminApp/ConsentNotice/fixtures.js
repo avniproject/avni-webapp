@@ -2,11 +2,15 @@
 // encounter; Household has its own programme and encounter, which Person's notice must never be offered.
 export const PERSON = "st-person";
 export const HOUSEHOLD = "st-household";
+export const VILLAGE = "st-village";
 
 export const operationalModules = () => ({
   subjectTypes: [
-    { uuid: PERSON, name: "Person" },
-    { uuid: HOUSEHOLD, name: "Household" },
+    { uuid: PERSON, name: "Person", type: "Person" },
+    // A second subject type that can carry consent, so the tests can move between two.
+    { uuid: HOUSEHOLD, name: "Household", type: "Individual" },
+    // A kind consent is never set up for; the list leaves it out and its page says why.
+    { uuid: VILLAGE, name: "Village", type: "Group" },
   ],
   programs: [
     { uuid: "pg-pregnancy", name: "Pregnancy" },

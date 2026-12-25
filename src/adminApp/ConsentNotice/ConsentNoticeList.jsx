@@ -15,6 +15,13 @@ import {
 } from "@mui/material";
 import reportsApi from "../../reports/api";
 import { listVersions, refusalMessage } from "./ConsentNoticeApi";
+import Types from "../SubjectType/Types";
+
+// The server sets up consent only for these kinds of subject type (SubjectTypeConsentService.WRONG_TYPE).
+export const ONLY_PERSON_TYPES =
+  "Consent notices are only for Person and Individual subject types.";
+export const offersConsent = (subjectType) =>
+  !!subjectType && Types.offersConsent(subjectType.type);
 
 export const noticePath = (subjectTypeUuid) =>
   `/appdesigner/consentNotice/${subjectTypeUuid}`;
@@ -32,6 +39,7 @@ const ConsentNoticeList = () => {
   const [subjectTypes, setSubjectTypes] = useState([]);
   const [rows, setRows] = useState({});
   const [message, setMessage] = useState();
+  const [loaded, setLoaded] = useState(false);
 
   // One call per subject type; each row fills in, or shows its own refusal, on its own.
   useEffect(() => {
@@ -40,7 +48,10 @@ const ConsentNoticeList = () => {
       .fetchOperationalModules()
       .then((modules) => {
         if (ignore) return;
-        const types = (modules && modules.subjectTypes) || [];
+        const types = ((modules && modules.subjectTypes) || []).filter(
+          offersConsent,
+        );
+        setLoaded(true);
         setSubjectTypes(types);
         types.forEach((subjectType) =>
           listVersions(subjectType.uuid)
@@ -77,6 +88,11 @@ const ConsentNoticeList = () => {
       {message && (
         <Alert severity="error" sx={{ mb: 2 }}>
           {message}
+        </Alert>
+      )}
+      {loaded && subjectTypes.length === 0 && (
+        <Alert severity="info" sx={{ mb: 2 }}>
+          {`There is no Person or Individual subject type yet. ${ONLY_PERSON_TYPES}`}
         </Alert>
       )}
       <TableContainer component={Paper}>

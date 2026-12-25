@@ -4,7 +4,7 @@ import { assert } from "chai";
 import { HttpError } from "react-admin";
 import ConsentNoticePage from "./ConsentNoticePage";
 import { httpClient } from "common/utils/httpClient";
-import { HOUSEHOLD, PERSON, draft } from "./fixtures";
+import { HOUSEHOLD, PERSON, VILLAGE, draft } from "./fixtures";
 import {
   answer,
   buttonNamed,
@@ -257,6 +257,22 @@ describe("ConsentNoticePage: tabs, the first draft and read-only", () => {
     assert.include(text(), "Household");
     assert.include(text(), "No notice yet");
     assert.isUndefined(buttonNamed("Save"));
+  });
+});
+
+describe("ConsentNoticePage: a subject type that can't carry consent", () => {
+  it("says why in place of the editor", async () => {
+    const routes = routesFor({ versions: [] });
+    routes[`GET /web/consentNoticeVersion?subjectTypeUuid=${VILLAGE}`] = [];
+    answer(routes);
+    mockSubjectTypeUuid = VILLAGE;
+    await open();
+    assert.include(
+      text(),
+      "Village is a Group subject type. Consent notices are only for Person and Individual subject types.",
+    );
+    assert.notInclude(text(), "No notice yet");
+    assert.isNull(container.querySelector('select[aria-label="Domain"]'));
   });
 });
 
@@ -549,7 +565,7 @@ describe("ConsentNoticePage: publishing", () => {
     await click(buttonNamed("Publish"));
     assert.include(
       text(),
-      "The data protection contact is incomplete. Fill it in on Organisation Details",
+      "The DPDP contact is incomplete. Fill it in on Organisation Details",
     );
     const link = [...container.querySelectorAll("a")].find(
       (a) => a.textContent === "Organisation Details",
@@ -619,7 +635,7 @@ describe("ConsentNoticePage: publishing", () => {
     "Version label 2026-1 isn't in the form year.major.minor, such as 2026.1.0",
     "Version 2026.0.1 must be later than 2026.1.0, the latest version of Person",
     "Version 2026.1.0 is already used for Person. Choose another label",
-    "The notice can't be published yet: Add at least one purpose; The data protection contact is missing: Website",
+    "The notice can't be published yet: Add at least one purpose; The DPDP contact is missing: Website",
   ].forEach((refusal) =>
     it(`shows "${refusal.slice(0, 40)}…" in the dialog and keeps the draft editable`, async () => {
       const routes = routesFor();
@@ -832,14 +848,14 @@ describe("ConsentNoticePage: cloning and the contact banner", () => {
     await open();
     assert.include(
       text(),
-      "The organisation's data protection contact changed after version 2026.1.0 was published.",
+      "The organisation's DPDP contact changed after version 2026.1.0 was published.",
     );
   });
 
   it("shows no contact banner when the contact is unchanged, or there is no live version", async () => {
     answer(routesFor());
     await open();
-    assert.notInclude(text(), "data protection contact changed");
+    assert.notInclude(text(), "DPDP contact changed");
   });
 
   it("says when it could not check for a contact change", async () => {

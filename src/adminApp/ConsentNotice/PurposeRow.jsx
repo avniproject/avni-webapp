@@ -130,7 +130,7 @@ const PurposeRow = memo(
           </NativeSelectField>
         </Box>
         <MultipleEntitySelect
-          name="Forms it covers"
+          name="Applicable forms"
           ariaLabel={`Purpose ${n} forms`}
           width="100%"
           selectedEntities={(purpose.links || []).map((link) => ({

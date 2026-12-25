@@ -22,7 +22,7 @@ describe("publishBlockers", () => {
       'Purpose "Screening and early detection" needs a category',
     ]);
     assert.deepEqual(messages(draft({ purposes: [purpose({ links: [] })] })), [
-      'Purpose "Screening and early detection" needs at least one form it covers',
+      'Purpose "Screening and early detection" needs at least one applicable form',
     ]);
     assert.deepEqual(messages(draft({ purposes: [purpose({ dataItemCodes: [], orgDataItemUuids: [] })] })), [
       'Purpose "Screening and early detection" needs at least one data item',
@@ -62,8 +62,8 @@ describe("publishBlockers", () => {
   it("says the contact is incomplete, and which fields are missing", () => {
     const [none] = publishBlockers(draft(), null, { offered });
     assert.equal(none.kind, "contact");
-    assert.equal(none.message, "The data protection contact is incomplete. Fill it in on Organisation Details");
-    assert.deepEqual(messages(draft(), { ...contact(), website: " " }), ["The data protection contact is missing: Website"]);
+    assert.equal(none.message, "The DPDP contact is incomplete. Fill it in on Organisation Details");
+    assert.deepEqual(messages(draft(), { ...contact(), website: " " }), ["The DPDP contact is missing: Website"]);
   });
 
   it("needs retention of at least 12 whole months", () => {

@@ -28,6 +28,7 @@ import { linkOptions } from "./linkOptions";
 import { publishBlockers, publishWarnings } from "./publishChecks";
 import { listOf } from "./noticeOptions";
 import NoticeTab from "./NoticeTab";
+import { ONLY_PERSON_TYPES, offersConsent } from "./ConsentNoticeList";
 import PublishDialog from "./PublishDialog";
 
 export const LIST_PATH = "/appdesigner/consentNotice";
@@ -356,6 +357,23 @@ const ConsentNoticePage = () => {
     navigate(LIST_PATH);
   };
 
+  // A subject type of another kind, opened by its address, gets the reason in place of the editor.
+  const thisSubjectType =
+    modules &&
+    (modules.subjectTypes || []).find(
+      (subjectType) => subjectType.uuid === subjectTypeUuid,
+    );
+  if (thisSubjectType && !offersConsent(thisSubjectType))
+    return (
+      <Box sx={{ p: 2 }}>
+        <Title title="Consent Notices" />
+        <Button onClick={back}>Back to the list</Button>
+        <Alert severity="info" sx={{ mt: 1 }}>
+          {`${thisSubjectType.name} is a ${thisSubjectType.type} subject type. ${ONLY_PERSON_TYPES}`}
+        </Alert>
+      </Box>
+    );
+
   return (
     <Box sx={{ p: 2 }}>
       <Title title="Consent Notices" />
@@ -402,7 +420,7 @@ const ConsentNoticePage = () => {
       )}
       {isDraft && contactChangedSince(changeCheck) && (
         <Alert severity="warning" sx={{ mb: 2 }}>
-          {`The organisation's data protection contact changed after version ${contactChangedSince(changeCheck)} was published.`}
+          {`The organisation's DPDP contact changed after version ${contactChangedSince(changeCheck)} was published.`}
         </Alert>
       )}
       {isDraft && changeCheck && changeCheck.error && (

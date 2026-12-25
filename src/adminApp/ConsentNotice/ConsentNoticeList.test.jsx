@@ -4,7 +4,7 @@ import { assert } from "chai";
 import { HttpError } from "react-admin";
 import ConsentNoticeList from "./ConsentNoticeList";
 import { httpClient } from "common/utils/httpClient";
-import { HOUSEHOLD, PERSON, operationalModules } from "./fixtures";
+import { HOUSEHOLD, PERSON, VILLAGE, operationalModules } from "./fixtures";
 
 const mockNavigate = jest.fn();
 
@@ -128,6 +128,32 @@ describe("ConsentNoticeList", () => {
     await open();
     assert.equal(rowText(PERSON), "Person · Subject type st-person not found");
     assert.equal(rowText(HOUSEHOLD), "Household · No notice");
+  });
+
+  it("lists only Person and Individual subject types, and asks nothing about the others", async () => {
+    answer({
+      [MODULES]: operationalModules(),
+      [versionsOf(PERSON)]: [],
+      [versionsOf(HOUSEHOLD)]: [],
+    });
+    await open();
+    assert.isNull(rowOf(VILLAGE));
+    assert.notInclude(container.textContent, "Village");
+    assert.isOk(rowOf(PERSON));
+  });
+
+  it("says consent notices are only for Person and Individual when there is no such subject type", async () => {
+    answer({
+      [MODULES]: {
+        ...operationalModules(),
+        subjectTypes: [{ uuid: VILLAGE, name: "Village", type: "Group" }],
+      },
+    });
+    await open();
+    assert.include(
+      container.textContent,
+      "Consent notices are only for Person and Individual subject types.",
+    );
   });
 
   it("shows the reason when the subject types could not be read", async () => {

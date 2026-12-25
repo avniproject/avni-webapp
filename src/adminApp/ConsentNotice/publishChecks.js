@@ -23,7 +23,7 @@ const purposeBlockers = (purpose, index, { offered, orgDataItems }) => {
   const found = [];
   if (isBlank(purpose.name)) found.push(blocker("needs a name"));
   if (isBlank(purpose.categoryCode)) found.push(blocker("needs a category"));
-  if (isEmptyList(purpose.links)) found.push(blocker("needs at least one form it covers"));
+  if (isEmptyList(purpose.links)) found.push(blocker("needs at least one applicable form"));
   if (isEmptyList(purpose.dataItemCodes) && isEmptyList(purpose.orgDataItemUuids)) found.push(blocker("needs at least one data item"));
   if (orgDataItems) {
     const live = new Set(orgDataItems.map((item) => item.uuid));
@@ -43,9 +43,9 @@ const recipientBlockers = (recipient, index) =>
 
 const contactBlockers = (contact) => {
   if (!contact || CONTACT_FIELDS.every(({ field }) => isBlank(contact[field])))
-    return [{ kind: "contact", message: "The data protection contact is incomplete. Fill it in on Organisation Details" }];
+    return [{ kind: "contact", message: "The DPDP contact is incomplete. Fill it in on Organisation Details" }];
   const missing = missingContactFields(contact);
-  return missing.length === 0 ? [] : [{ kind: "contact", message: `The data protection contact is missing: ${missing.join(", ")}` }];
+  return missing.length === 0 ? [] : [{ kind: "contact", message: `The DPDP contact is missing: ${missing.join(", ")}` }];
 };
 
 const retentionBlockers = ({ retentionCount, retentionUnit, retentionTrigger }) => {
