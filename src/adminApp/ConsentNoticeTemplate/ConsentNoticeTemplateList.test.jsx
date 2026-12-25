@@ -14,12 +14,12 @@ jest.mock("react-router-dom", () => ({
   ...jest.requireActual("react-router-dom"),
   useNavigate: () => mockNavigate,
 }));
-// The real FileUpload reads the file with a FileReader; this stand-in hands its callbacks to the test.
-let uploadProps;
-jest.mock("common/components/FileUpload", () => ({
+// The drop zone stand-in hands its callback to the test, which passes it real File objects.
+let dropProps;
+jest.mock("common/components/aiAssistant/UploadDropzone", () => ({
   __esModule: true,
   default: (props) => {
-    uploadProps = props;
+    dropProps = props;
     return null;
   },
 }));
@@ -92,18 +92,23 @@ const type = async (input, value) =>
     ).set.call(input, value);
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
-const select = async (fileObject) => {
-  await act(async () =>
-    uploadProps.onSelect(JSON.stringify(fileObject), { name: "x.json" }),
-  );
+const openImport = async () => {
+  if (!dropProps || !button("Import as draft")) await click(button("Import"));
 };
-const upload = async () => act(async () => uploadProps.onUpload());
+const chooseText = async (content, name = "x.json") => {
+  await openImport();
+  await act(async () => dropProps.onFiles([new File([content], name)]));
+};
+const select = async (fileObject, name) =>
+  chooseText(JSON.stringify(fileObject), name);
+const importButton = () => button("Import as draft");
+const upload = async () => click(importButton());
 
 beforeEach(() => {
   httpClient.fetchJson.mockReset();
   httpClient.downloadFile.mockReset();
   mockNavigate.mockReset();
-  uploadProps = undefined;
+  dropProps = undefined;
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -144,20 +149,38 @@ describe("ConsentNoticeTemplateList", () => {
     assert.include(text(), "New draft from notice.v1");
   });
 
-  it("shows the name of the chosen file", async () => {
+  it("shows the chosen file's name and what it holds", async () => {
     answer();
     await open();
-    assert.isUndefined(uploadProps.fileName);
-    await act(async () =>
-      uploadProps.onSelect(JSON.stringify(importedFile), {
-        name: "notice.v4.json",
-      }),
+    await select(
+      {
+        name: "notice.v4",
+        structure: {},
+        languages: { en: { "a.X": "A", "b.Y": "B" }, hi_IN: { "a.X": "" } },
+      },
+      "notice.v4.json",
     );
-    assert.equal(uploadProps.fileName, "notice.v4.json");
-    await act(async () =>
-      uploadProps.onSelect("not json", { name: "broken.json" }),
+    const chosen = document.body.querySelector('[data-testid="chosen-file"]');
+    assert.include(chosen.textContent, "notice.v4.json");
+    assert.include(
+      chosen.textContent,
+      "Set notice.v4 · 2 languages (English, Hindi) · 2 items",
     );
-    assert.isUndefined(uploadProps.fileName);
+    await chooseText("not json", "broken.json");
+    assert.include(text(), "broken.json");
+    assert.include(text(), "This file is not a consent template set.");
+    assert.isTrue(importButton().disabled);
+  });
+
+  it("closes the import dialog on Cancel without sending anything", async () => {
+    answer();
+    await open();
+    await select(importedFile);
+    await click(button("Cancel"));
+    // The dialog leaves after its closing transition.
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 500)));
+    assert.isUndefined(importButton());
+    assert.notInclude(urlsCalled().join(), "import");
   });
 
   it("starts a new draft from any set, released or draft, and opens it", async () => {
@@ -253,10 +276,10 @@ describe("ConsentNoticeTemplateList", () => {
   it("lets the file be chosen and uploaded", async () => {
     answer();
     await open();
-    assert.isTrue(uploadProps.canSelect);
-    assert.isFalse(uploadProps.canUpload);
+    await openImport();
+    assert.isTrue(importButton().disabled);
     await select(importedFile);
-    assert.isTrue(uploadProps.canUpload);
+    assert.isFalse(importButton().disabled);
   });
 
   it("imports a file as a draft and opens it", async () => {
@@ -279,30 +302,24 @@ describe("ConsentNoticeTemplateList", () => {
   it("refuses a file that is not JSON before sending it", async () => {
     answer();
     await open();
-    const error = uploadProps.onSelect("not json", { name: "x.json" });
-    assert.equal(error, "This file is not a consent template set.");
-    assert.isFalse(uploadProps.canUpload);
+    await chooseText("not json");
+    assert.include(text(), "This file is not a consent template set.");
+    assert.isTrue(importButton().disabled);
     assert.notInclude(urlsCalled().join(), "import");
   });
 
   it("refuses a JSON file that has no name", async () => {
     answer();
     await open();
-    assert.equal(
-      uploadProps.onSelect(
-        JSON.stringify({ structure: {}, languages: {} }),
-        {},
-      ),
-      "This file is not a consent template set.",
-    );
-    assert.equal(
-      uploadProps.onSelect(JSON.stringify({ name: "  " }), {}),
-      "This file is not a consent template set.",
-    );
-    assert.equal(
-      uploadProps.onSelect(JSON.stringify([1]), {}),
-      "This file is not a consent template set.",
-    );
+    for (const content of [
+      { structure: {}, languages: {} },
+      { name: "  " },
+      [1],
+    ]) {
+      await select(content);
+      assert.include(text(), "This file is not a consent template set.");
+      assert.isTrue(importButton().disabled);
+    }
     assert.notInclude(urlsCalled().join(), "import");
   });
 
@@ -436,7 +453,7 @@ describe("ConsentNoticeTemplateList", () => {
     await open();
     await select(importedFile);
     await upload();
-    assert.isFalse(uploadProps.canUpload);
+    assert.isTrue(importButton().disabled);
     await upload();
     assert.equal(urlsCalled().filter((u) => u.startsWith("POST")).length, 1);
     await act(async () => finish());

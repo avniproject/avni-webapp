@@ -1,5 +1,5 @@
 import { styled } from "@mui/material/styles";
-import { Button, Grid, Typography } from "@mui/material";
+import { Button, Grid } from "@mui/material";
 
 const StyledButton = styled(Button)(({ theme }) => ({
   marginLeft: theme.spacing(2),
@@ -10,8 +10,7 @@ const StyledInput = styled("input")({
   display: "none",
 });
 
-// fileName, when given, is shown beside the buttons, so the person can see which file they chose.
-const FileUpload = ({ onSelect, onUpload, canSelect, canUpload, fileName }) => {
+const FileUpload = ({ onSelect, onUpload, canSelect, canUpload }) => {
   const onSelectWrapper = (event) => {
     const fileReader = new FileReader();
     event.target.files[0] && fileReader.readAsText(event.target.files[0]);
@@ -46,17 +45,6 @@ const FileUpload = ({ onSelect, onUpload, canSelect, canUpload, fileName }) => {
           />
         </StyledButton>
       </Grid>
-      {fileName && (
-        <Grid>
-          <Typography
-            variant="body2"
-            title={fileName}
-            sx={{ maxWidth: 240, overflow: "hidden", textOverflow: "ellipsis" }}
-          >
-            {fileName}
-          </Typography>
-        </Grid>
-      )}
       <Grid>
         <StyledButton
           variant="contained"

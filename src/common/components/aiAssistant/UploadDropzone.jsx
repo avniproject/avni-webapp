@@ -9,8 +9,15 @@ import { CloudUpload } from "@mui/icons-material";
  * Props:
  *  - onFiles: (File[]) => Promise
  *  - disabled: boolean
+ *  - label, accept, multiple: optional; the defaults are the assistant's own
  */
-const UploadDropzone = ({ onFiles, disabled }) => {
+const UploadDropzone = ({
+  onFiles,
+  disabled,
+  label = "Drop scoping/modelling .xlsx here, or click to browse",
+  accept = ".xlsx",
+  multiple = true,
+}) => {
   const [dragging, setDragging] = useState(false);
   const inputRef = useRef(null);
 
@@ -52,13 +59,13 @@ const UploadDropzone = ({ onFiles, disabled }) => {
     >
       <CloudUpload sx={{ fontSize: 32, color: "primary.main", mb: 0.5 }} />
       <Typography variant="body2" color="text.primary">
-        Drop scoping/modelling .xlsx here, or click to browse
+        {label}
       </Typography>
       <input
         ref={inputRef}
         type="file"
-        accept=".xlsx"
-        multiple
+        accept={accept}
+        multiple={multiple}
         style={{ display: "none" }}
         onChange={(e) => handle(e.target.files)}
         disabled={disabled}
