@@ -70,24 +70,24 @@ export const itemKeys = (structure, languages) => {
   return [...new Set([...fromStructure, ...fromContent])];
 };
 
-// Plain names for the groups of items, by the part of the key before the first dot.
-const GROUP_TITLES = {
+// Short plain names, of one to three words, for the groups of items, by the part of the key before the first dot.
+export const GROUP_TITLES = {
   categories: "Purpose categories",
-  categorySentence: "Purpose category sentences",
+  categorySentence: "Category sentences",
   tags: "Tags",
   tagGroup: "Tag groups",
   dataItems: "Data items",
   dataItemGroup: "Data item groups",
-  recipientTypes: "Who receives the information",
+  recipientTypes: "Recipients",
   recipientSentence: "Recipient sentences",
   disclosureSentence: "Sharing sentences",
-  retentionTriggers: "When the keeping period starts",
+  retentionTriggers: "Retention start",
   retentionUnits: "Time units",
-  retentionSentence: "Keeping sentences",
-  withdrawalChannels: "Ways to withdraw",
-  withdrawalChannelPhrase: "Ways to withdraw, as phrases",
-  withdrawalEffects: "What happens on withdrawal",
-  withdrawalEffectPhrase: "What happens on withdrawal, as phrases",
+  retentionSentence: "Retention sentences",
+  withdrawalChannels: "Withdrawal channels",
+  withdrawalChannelPhrase: "Channel phrases",
+  withdrawalEffects: "Withdrawal effect",
+  withdrawalEffectPhrase: "Effect phrases",
   withdrawalNotice: "Withdrawal notice",
   rights: "Rights",
   domainSamples: "Domain samples",

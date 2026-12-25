@@ -2,6 +2,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { assert } from "chai";
 import ConsentNoticeTemplateEditor, {
+  GROUP_TITLES,
   groupedItemKeys,
   itemLabel,
   readable,
@@ -777,9 +778,15 @@ describe("ConsentNoticeTemplateEditor: items in readable groups", () => {
       ]).map(({ title, keys }) => [title, keys]),
       [
         ["Purpose categories", ["categories.A", "categories.B"]],
-        ["Purpose category sentences", ["categorySentence.A"]],
+        ["Category sentences", ["categorySentence.A"]],
         ["Other wording", ["plain"]],
       ],
+    );
+  });
+
+  it("keeps every group heading to three words or fewer", () => {
+    Object.values(GROUP_TITLES).forEach((title) =>
+      assert.isAtMost(title.split(" ").length, 3, title),
     );
   });
 
