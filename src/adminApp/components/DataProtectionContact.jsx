@@ -235,7 +235,7 @@ export const DataProtectionContact = ({
 
   return (
     <Box>
-      <Typography variant="h6">Data protection contact</Typography>
+      <Typography variant="h6">DPDP Contact</Typography>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
         Consent notices name this contact. A notice can't be published until
         every field is filled in.

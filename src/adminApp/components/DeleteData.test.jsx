@@ -46,7 +46,7 @@ describe("Delete data", () => {
     );
     assert.include(
       document.body.textContent,
-      "Delete all admin configurations except Administrators and the data protection contact",
+      "Delete all admin configurations except Administrators and the DPDP contact",
     );
   });
 });

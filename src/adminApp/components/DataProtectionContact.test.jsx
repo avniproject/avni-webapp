@@ -90,7 +90,7 @@ describe("Data protection contact card", () => {
     expect(httpClient.fetchJson).toHaveBeenCalledWith(
       "/web/organisationConfig",
     );
-    assert.include(container.textContent, "Data protection contact");
+    assert.include(container.textContent, "DPDP Contact");
   });
 
   it("shows the stored contact", async () => {

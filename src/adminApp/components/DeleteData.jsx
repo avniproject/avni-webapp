@@ -59,7 +59,7 @@ export const DeleteData = ({
   const deleteMetadataMessage =
     "Delete all Metadata (such as subject types, encounter types and form definitions) except admin related configurations";
   const deleteAdminConfigurationMessage =
-    "Delete all admin configurations except Administrators and the data protection contact";
+    "Delete all admin configurations except Administrators and the DPDP contact";
   const deleteClientDataMessage =
     "This only deletes data from the server database. Please make sure you delete data from the field app manually.";
 
