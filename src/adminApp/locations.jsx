@@ -21,6 +21,7 @@ import {
   CreateButton,
   ExportButton,
   useListContext,
+  useResourceDefinition,
   FormDataConsumer,
   useDataProvider,
   useNotify,
@@ -54,10 +55,11 @@ import { PrettyPagination } from "./Util/PrettyPagination.tsx";
 
 const CustomListActions = () => {
   const { total, resource } = useListContext();
+  const { hasCreate } = useResourceDefinition({ resource });
 
   return (
     <TopToolbar>
-      <CreateButton />
+      {hasCreate && <CreateButton />}
       <ExportButton disabled={total === 0} resource={resource} />
     </TopToolbar>
   );
