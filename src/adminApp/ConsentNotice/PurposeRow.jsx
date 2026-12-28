@@ -1,13 +1,22 @@
 import { memo } from "react";
-import { Box, Link, TextField, Typography } from "@mui/material";
+import { Alert, Box, Link, TextField, Typography } from "@mui/material";
 import NativeSelectField from "../../common/components/NativeSelectField";
 import CollapsibleItem from "./CollapsibleItem";
 import { MultipleEntitySelect } from "../../common/components/MultipleEntitySelect";
+import NoticeWillSay from "./NoticeWillSay";
+import {
+  categoryUsesConditions,
+  conditionsSentence,
+  methodSentence,
+  textOf,
+} from "./noticePreview";
 import {
   choicesFor,
   codeOptions,
   entityOptions,
+  groupedCodeOptions,
   labelOf,
+  listOf,
   pickedUuids,
   selected,
 } from "./noticeOptions";
@@ -48,11 +57,15 @@ export const ProblemLines = ({ problems }) =>
 
 const counted = (count, one, many) => `${count} ${count === 1 ? one : many}`;
 
-// The line shown for a purpose while it is closed: its category and how much it covers.
-export const purposeSummary = (purpose, categories) => {
+const UNUSED_CONDITIONS =
+  "This category's sentence doesn't use conditions or topics, so the notice won't show these. Remove them, or choose another category.";
+
+// The line shown for a purpose while it is closed: its category and how much it covers. Conditions are counted where
+// the page offers them.
+export const purposeSummary = (purpose, options, offersConditions) => {
   const parts = [];
   if (purpose.categoryCode)
-    parts.push(labelOf(categories, purpose.categoryCode));
+    parts.push(labelOf(listOf(options, "categories"), purpose.categoryCode));
   parts.push(counted((purpose.links || []).length, "form", "forms"));
   parts.push(
     counted(
@@ -62,7 +75,20 @@ export const purposeSummary = (purpose, categories) => {
       "data items",
     ),
   );
-  parts.push(counted((purpose.tagCodes || []).length, "tag", "tags"));
+  if (offersConditions)
+    parts.push(
+      counted((purpose.conditionCodes || []).length, "condition", "conditions"),
+    );
+  parts.push(
+    counted((purpose.collectionMethodCodes || []).length, "method", "methods"),
+  );
+  parts.push(
+    counted(
+      (purpose.internalTagCodes || []).length,
+      "internal tag",
+      "internal tags",
+    ),
+  );
   return parts.join(" · ");
 };
 
@@ -71,7 +97,9 @@ const PurposeRow = memo(
   ({
     purpose,
     index,
-    lists,
+    options,
+    values,
+    showsText,
     offered,
     orgDataItems,
     readOnly,
@@ -83,11 +111,23 @@ const PurposeRow = memo(
     const n = index + 1;
     const change = (patch) => onChange(purpose.uuid, patch);
     const detail = purpose.detail || "";
+    const dataItems = listOf(options, "dataItems");
+    const categories = listOf(options, "categories");
+    const conditionCodes = purpose.conditionCodes || [];
+    const methodCodes = purpose.collectionMethodCodes || [];
+    const usesConditions = categoryUsesConditions(
+      options,
+      purpose.categoryCode,
+    );
+    // Conditions picked before the category changed stay on the screen, so none is dropped without being seen.
+    const offersConditions = usesConditions || conditionCodes.length > 0;
+    const sentenceOf = (code) =>
+      methodSentence(code, purpose, options, orgDataItems, values);
     return (
       <CollapsibleItem
         dataAttribute={{ "data-purpose": purpose.uuid }}
         title={`Purpose ${n}: ${purpose.name || "No name yet"}`}
-        summary={purposeSummary(purpose, lists.categories)}
+        summary={purposeSummary(purpose, options, offersConditions)}
         startsOpen={!purpose.name}
         expandSignal={expandSignal}
         hasProblems={(problems || []).length > 0}
@@ -122,15 +162,85 @@ const PurposeRow = memo(
             fullWidth
           >
             <option value="">Choose a category</option>
-            {choicesFor(lists.categories, purpose.categoryCode).map(
-              (option) => (
-                <option key={option.code} value={option.code}>
-                  {option.label}
-                </option>
-              ),
-            )}
+            {choicesFor(categories, purpose.categoryCode).map((option) => (
+              <option key={option.code} value={option.code}>
+                {option.label}
+              </option>
+            ))}
           </NativeSelectField>
         </Box>
+        {offersConditions && (
+          <>
+            <MultipleEntitySelect
+              name="Conditions and topics"
+              helpText="Fills the blank in this category's sentence. Hidden when the category has no blank."
+              ariaLabel={`Purpose ${n} conditions`}
+              width="100%"
+              selectedEntities={selected(conditionCodes)}
+              options={codeOptions(
+                listOf(options, "conditions"),
+                conditionCodes,
+              )}
+              keepPickedOrder
+              isDisabled={readOnly}
+              onChange={(picked) =>
+                change({ conditionCodes: pickedUuids(picked) })
+              }
+            />
+            {!usesConditions && (
+              <Alert severity="warning" sx={{ mt: 1 }}>
+                {UNUSED_CONDITIONS}
+              </Alert>
+            )}
+            {usesConditions && showsText && (
+              <NoticeWillSay
+                about="conditions"
+                highlight="conditions"
+                sentences={[
+                  conditionsSentence(purpose, options, orgDataItems, values),
+                ]}
+              />
+            )}
+          </>
+        )}
+        <MultipleEntitySelect
+          name="Collection and communication methods"
+          helpText="Each one adds a sentence to the notice."
+          ariaLabel={`Purpose ${n} methods`}
+          width="100%"
+          selectedEntities={selected(methodCodes)}
+          options={groupedCodeOptions(
+            listOf(options, "collectionMethods"),
+            methodCodes,
+            (code) => textOf(sentenceOf(code)),
+          )}
+          keepPickedOrder
+          isDisabled={readOnly}
+          onChange={(picked) =>
+            change({ collectionMethodCodes: pickedUuids(picked) })
+          }
+        />
+        {showsText && (
+          <NoticeWillSay
+            about="methods"
+            sentences={methodCodes.map(sentenceOf)}
+          />
+        )}
+        <MultipleEntitySelect
+          name="Internal tags"
+          helpText="For your records only. Not shown in the notice."
+          ariaLabel={`Purpose ${n} internal tags`}
+          width="100%"
+          selectedEntities={selected(purpose.internalTagCodes)}
+          options={groupedCodeOptions(
+            listOf(options, "internalTags"),
+            purpose.internalTagCodes,
+          )}
+          isDisabled={readOnly}
+          onChange={(picked) =>
+            change({ internalTagCodes: pickedUuids(picked) })
+          }
+        />
         <MultipleEntitySelect
           name="Applicable forms"
           ariaLabel={`Purpose ${n} forms`}
@@ -149,7 +259,9 @@ const PurposeRow = memo(
           ariaLabel={`Purpose ${n} Avni data items`}
           width="100%"
           selectedEntities={selected(purpose.dataItemCodes)}
-          options={codeOptions(lists.dataItems, purpose.dataItemCodes)}
+          helpText='Listed in the notice after "Information:".'
+          options={groupedCodeOptions(dataItems, purpose.dataItemCodes)}
+          keepPickedOrder
           isDisabled={readOnly}
           onChange={(picked) => change({ dataItemCodes: pickedUuids(picked) })}
         />
@@ -159,6 +271,7 @@ const PurposeRow = memo(
           width="100%"
           selectedEntities={selected(purpose.orgDataItemUuids)}
           options={entityOptions(orgDataItems, purpose.orgDataItemUuids)}
+          keepPickedOrder
           isDisabled={readOnly}
           onChange={(picked) =>
             change({ orgDataItemUuids: pickedUuids(picked) })
@@ -173,15 +286,6 @@ const PurposeRow = memo(
             .
           </Typography>
         )}
-        <MultipleEntitySelect
-          name="Tags"
-          ariaLabel={`Purpose ${n} tags`}
-          width="100%"
-          selectedEntities={selected(purpose.tagCodes)}
-          options={codeOptions(lists.tags, purpose.tagCodes)}
-          isDisabled={readOnly}
-          onChange={(picked) => change({ tagCodes: pickedUuids(picked) })}
-        />
         <TextField
           label="Detail"
           fullWidth

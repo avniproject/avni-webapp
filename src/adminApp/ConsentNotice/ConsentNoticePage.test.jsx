@@ -495,6 +495,32 @@ describe("ConsentNoticePage: saving the whole notice", () => {
     assert.isTrue(buttonNamed("Save").disabled);
   });
 
+  it("always sends a purpose's three lists of codes, and never the old tagCodes", async () => {
+    const {
+      conditionCodes,
+      collectionMethodCodes,
+      internalTagCodes,
+      ...withoutLists
+    } = draft().purposes[0];
+    const routes = routesFor({
+      trees: { v2: draft({ purposes: [{ ...withoutLists, tagCodes: [] }] }) },
+    });
+    routes["PUT /web/consentNoticeVersion/v2"] = (body) => body;
+    answer(routes);
+    await open();
+    await typeInto(field("Purpose 1 name"), "Screening");
+    await click(buttonNamed("Add purpose"));
+    await click(buttonNamed("Save"));
+    const { purposes } = sent().find(({ method }) => method === "PUT").body;
+    assert.equal(purposes.length, 2);
+    purposes.forEach((saved) => {
+      assert.deepEqual(saved.conditionCodes, []);
+      assert.deepEqual(saved.collectionMethodCodes, []);
+      assert.deepEqual(saved.internalTagCodes, []);
+      assert.notProperty(saved, "tagCodes");
+    });
+  });
+
   it("shows the server's retired-code warnings as warnings, not errors", async () => {
     answer(
       routesFor({
@@ -504,11 +530,11 @@ describe("ConsentNoticePage: saving the whole notice", () => {
               {
                 elementType: "purpose",
                 elementUuid: "p1",
-                field: "tagCodes",
-                code: "OLD_TAG",
-                replacedBy: "PHOTOS_TAKEN",
+                field: "collectionMethodCodes",
+                code: "OLD_METHOD",
+                replacedBy: "HOME_VISITS",
                 message:
-                  'Purpose "Screening and early detection": "Old tag" is retired; use "Photos are taken" instead',
+                  'Purpose "Screening and early detection": "Old method" is retired; use "Home visits" instead',
               },
             ],
           }),
@@ -518,7 +544,7 @@ describe("ConsentNoticePage: saving the whole notice", () => {
     await open();
     const warning = [
       ...container.querySelectorAll(".MuiAlert-standardWarning"),
-    ].find((alert) => alert.textContent.includes('"Old tag" is retired'));
+    ].find((alert) => alert.textContent.includes('"Old method" is retired'));
     assert.isOk(warning);
     assert.isEmpty([...container.querySelectorAll(".MuiAlert-standardError")]);
   });

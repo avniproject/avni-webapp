@@ -111,6 +111,38 @@ describe("PublishDialog", () => {
     assert.isTrue(buttonNamed("Confirm").disabled);
   });
 
+  it("lists changed conditions, methods and internal tags, and marks those that ask people again", async () => {
+    const change = (kind, needsFreshConsent, text) => ({
+      kind,
+      elementUuid: "p1",
+      needsFreshConsent,
+      text,
+    });
+    await render({
+      changes: {
+        ...withFreshConsent(),
+        changes: [
+          change("conditionAdded", true, '"Care" now also covers: Diabetes'),
+          change("collectionMethodAdded", true, '"Care" now also uses: SMS'),
+          change("collectionMethodRemoved", false, "no longer uses: Photos"),
+          change("conditionAdded", false, "which the notice doesn't show: TB"),
+          change("internalTagAdded", false, "has a new internal tag"),
+        ],
+      },
+    });
+    const fresh = (text) => changeItem(text).getAttribute("data-fresh");
+    assert.equal(fresh("now also covers: Diabetes"), "true");
+    assert.include(changeItem("Diabetes").textContent, "Asks people again");
+    assert.equal(fresh("now also uses: SMS"), "true");
+    assert.equal(fresh("no longer uses: Photos"), "false");
+    assert.equal(fresh("doesn't show: TB"), "false");
+    assert.equal(fresh("has a new internal tag"), "false");
+    assert.notInclude(
+      changeItem("has a new internal tag").textContent,
+      "Asks people again",
+    );
+  });
+
   it("asks people again when a change needs fresh consent, and marks that change", async () => {
     await render({ changes: withFreshConsent() });
     assert.include(body(), "Changes since version 2026.1.0");

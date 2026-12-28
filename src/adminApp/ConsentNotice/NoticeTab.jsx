@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { sortBy } from "lodash";
 import {
   Accordion,
   AccordionDetails,
@@ -18,12 +19,16 @@ import { default as UUID } from "uuid";
 import PurposeRow, { ProblemLines } from "./PurposeRow";
 import RecipientRow from "./RecipientRow";
 import { choicesFor, labelOf, listOf, shownLabel } from "./noticeOptions";
+import NoticeWillSay from "./NoticeWillSay";
+import {
+  alwaysOnChannels,
+  noticeValues,
+  withAlwaysOn,
+  withdrawalSentence,
+} from "./noticePreview";
 import { purposeTitle } from "./publishChecks";
 
 const LISTS = [
-  "categories",
-  "tags",
-  "dataItems",
   "recipientTypes",
   "retentionTriggers",
   "retentionUnits",
@@ -86,7 +91,9 @@ const newPurpose = (displayOrder) => ({
   displayOrder,
   dataItemCodes: [],
   orgDataItemUuids: [],
-  tagCodes: [],
+  conditionCodes: [],
+  collectionMethodCodes: [],
+  internalTagCodes: [],
   links: [],
 });
 const newRecipient = () => ({
@@ -185,6 +192,7 @@ const NoticeTab = ({
   options,
   offered,
   orgDataItems,
+  contact,
   readOnly,
   problems = EMPTY,
   onChange,
@@ -198,13 +206,7 @@ const NoticeTab = ({
       Object.fromEntries(LISTS.map((name) => [name, listOf(options, name)])),
     [options],
   );
-  const alwaysOn = useMemo(
-    () =>
-      lists.withdrawalChannels
-        .filter((channel) => channel.alwaysOn === true)
-        .map((channel) => channel.code),
-    [lists],
-  );
+  const alwaysOn = useMemo(() => alwaysOnChannels(options), [options]);
 
   const setField = useCallback(
     (patch) => onChange((prev) => ({ ...prev, ...patch })),
@@ -276,20 +278,54 @@ const NoticeTab = ({
     () => placeProblems(problems, notice || {}),
     [problems, notice],
   );
+  const {
+    withdrawalChannels: channelCodes,
+    withdrawalEffect,
+    retentionCount,
+    replyDays,
+  } = notice || {};
+  // What fills the blanks in the notice's sentences. It depends on no purpose, so typing in one leaves the others
+  // alone.
+  const values = useMemo(
+    () =>
+      noticeValues(
+        {
+          withdrawalChannels: channelCodes,
+          withdrawalEffect,
+          retentionCount,
+          replyDays,
+        },
+        options,
+        contact,
+      ),
+    [
+      channelCodes,
+      withdrawalEffect,
+      retentionCount,
+      replyDays,
+      options,
+      contact,
+    ],
+  );
   if (!notice || !options) return null;
 
-  const chosenChannels = notice.withdrawalChannels || [];
-  const channels = lists.withdrawalChannels.filter(
-    (channel) => !channel.retired || chosenChannels.includes(channel.code),
+  // A published version's text was fixed when it was published, with the contact of that day, so it is not worked out
+  // again here.
+  const showsText = notice.status === "draft";
+
+  const chosenChannels = withAlwaysOn(options, notice.withdrawalChannels);
+  // The one that is always on comes first, as it does in the notice.
+  const channels = sortBy(
+    lists.withdrawalChannels.filter(
+      (channel) => !channel.retired || chosenChannels.includes(channel.code),
+    ),
+    (channel) => (alwaysOn.includes(channel.code) ? 0 : 1),
   );
   const toggleChannel = (code, on) =>
     setField({
       withdrawalChannels: [
-        ...new Set([
-          ...alwaysOn,
-          ...chosenChannels.filter((chosen) => chosen !== code),
-          ...(on ? [code] : []),
-        ]),
+        ...chosenChannels.filter((chosen) => chosen !== code),
+        ...(on ? [code] : []),
       ],
     });
 
@@ -298,11 +334,7 @@ const NoticeTab = ({
       ? `${notice.retentionCount} ${labelOf(lists.retentionUnits, notice.retentionUnit)}`
       : "Not set yet";
   const withdrawalSummary = howMany(
-    channels.filter(
-      (channel) =>
-        alwaysOn.includes(channel.code) ||
-        chosenChannels.includes(channel.code),
-    ).length,
+    channels.filter((channel) => chosenChannels.includes(channel.code)).length,
     "way",
     "ways",
   );
@@ -326,7 +358,9 @@ const NoticeTab = ({
             key={purpose.uuid}
             purpose={purpose}
             index={index}
-            lists={lists}
+            options={options}
+            values={values}
+            showsText={showsText}
             offered={offered}
             orgDataItems={orgDataItems}
             readOnly={readOnly}
@@ -461,16 +495,23 @@ const NoticeTab = ({
         }
         expandSignal={expandSignal}
       >
-        <FormGroup sx={{ mb: 2 }}>
+        <Typography component="h3" sx={{ fontWeight: 500 }}>
+          Contact channels
+        </Typography>
+        <Typography variant="body2" color="text.secondary">
+          How people can withdraw consent or use their other rights. At least
+          the field worker is always offered.
+        </Typography>
+        <FormGroup row>
           {channels.map((channel) => {
             const locked = alwaysOn.includes(channel.code);
             return (
               <FormControlLabel
                 key={channel.code}
-                label={shownLabel(lists.withdrawalChannels, channel)}
+                label={`${shownLabel(lists.withdrawalChannels, channel)}${locked ? " (always on)" : ""}`}
                 control={
                   <Checkbox
-                    checked={locked || chosenChannels.includes(channel.code)}
+                    checked={chosenChannels.includes(channel.code)}
                     disabled={readOnly || locked}
                     onChange={(e) =>
                       !locked && toggleChannel(channel.code, e.target.checked)
@@ -485,7 +526,14 @@ const NoticeTab = ({
           })}
         </FormGroup>
         <NoticeProblems place="withdrawalChannels" placed={placed} />
-        <Box sx={{ display: "flex", flexWrap: "wrap", gap: 2, mb: 1 }}>
+        {showsText && (
+          <NoticeWillSay
+            about="channels"
+            highlight="channels"
+            sentences={[withdrawalSentence(options, values)]}
+          />
+        )}
+        <Box sx={{ display: "flex", flexWrap: "wrap", gap: 2, mt: 3, mb: 1 }}>
           <SingleChoice
             label="When someone withdraws"
             ariaLabel="Withdrawal effect"

@@ -26,7 +26,7 @@ import {
 } from "./ConsentNoticeApi";
 import { linkOptions } from "./linkOptions";
 import { publishBlockers, publishWarnings } from "./publishChecks";
-import { listOf } from "./noticeOptions";
+import { withAlwaysOn } from "./noticePreview";
 import NoticeTab from "./NoticeTab";
 import { ONLY_PERSON_TYPES, offersConsent } from "./ConsentNoticeList";
 import PublishDialog from "./PublishDialog";
@@ -62,6 +62,21 @@ const BlockerLine = ({ blocker }) => {
   );
 };
 const NONE = [];
+
+// The notice as a save sends it. The server reads a purpose's three lists of codes only when each is there, so all
+// three always are; the single list they replaced, tagCodes, is never sent.
+const noticeToSave = ({ warnings, ...notice }, options) => ({
+  ...notice,
+  // The tab shows an always-on channel ticked even when the stored draft lacks it; send what it shows.
+  withdrawalChannels: withAlwaysOn(options, notice.withdrawalChannels),
+  purposes: (notice.purposes || []).map(({ tagCodes, ...purpose }) => ({
+    ...purpose,
+    conditionCodes: purpose.conditionCodes || [],
+    collectionMethodCodes: purpose.collectionMethodCodes || [],
+    internalTagCodes: purpose.internalTagCodes || [],
+  })),
+});
+
 const STATUS_NAMES = { draft: "Draft", live: "Live", superseded: "Replaced" };
 
 // The version the page opens: the draft when there is one, else the live version, else none.
@@ -239,17 +254,12 @@ const ConsentNoticePage = () => {
   const save = () =>
     whileBusy(async () => {
       clearMessages();
-      const { warnings, ...whole } = edited;
-      // The tab shows an always-on channel ticked even when the stored draft lacks it; send what it shows.
-      const alwaysOn = listOf(options, "withdrawalChannels")
-        .filter((channel) => channel.alwaysOn === true)
-        .map((channel) => channel.code);
-      whole.withdrawalChannels = [
-        ...new Set([...alwaysOn, ...(whole.withdrawalChannels || [])]),
-      ];
       const isStale = guard();
       try {
-        const saved = await saveVersion(notice.uuid, whole);
+        const saved = await saveVersion(
+          notice.uuid,
+          noticeToSave(edited, options),
+        );
         if (!isStale()) showVersion(saved);
       } catch (error) {
         if (!isStale()) refused(error);
@@ -529,6 +539,7 @@ const ConsentNoticePage = () => {
             options={options}
             offered={offered}
             orgDataItems={orgDataItems || NONE}
+            contact={contact}
             readOnly={readOnly}
             problems={problems}
             onChange={setEdited}

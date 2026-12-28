@@ -63,25 +63,80 @@ export const options = () => ({
   templateSet: { uuid: "ts1", name: "notice.v1", status: "released" },
   locale: "en",
   lists: {
-    categories: [option("SCREENING", "Screening and early detection"), option("REFERRAL_FOLLOWUP", "Referral and follow-up")],
-    tags: [
-      option("PHOTOS_TAKEN", "Photos are taken"),
-      option("OLD_TAG", "Old tag", { retired: true, deprecatedIn: "notice.v1", replacedBy: "PHOTOS_TAKEN" }),
+    categories: [
+      option("SCREENING", "Screening and early detection", { sentence: "We check you for early signs of: {{conditions}}." }),
+      option("REFERRAL_FOLLOWUP", "Referral and follow-up", {
+        sentence: "If you need more care, we refer you to a doctor or hospital and stay in touch to see how you are.",
+      }),
+      option("CHRONIC_CARE", "Ongoing care for a long-term condition", {
+        sentence: "We help you manage: {{conditions}}, and check on you regularly.",
+        conditionsJoin: "and",
+      }),
     ],
-    dataItems: [option("FULL_NAME", "Full name", { group: "IDENTITY" }), option("PHONE_NUMBER", "Phone number", { group: "CONTACT" })],
+    conditions: [
+      option("ORAL_CANCER", "Oral cancer"),
+      option("HYPERTENSION", "Hypertension"),
+      option("DIABETES", "Diabetes"),
+      option("OLD_CONDITION", "Old condition", { retired: true, deprecatedIn: "notice.v1", replacedBy: "DIABETES" }),
+    ],
+    collectionMethods: [
+      option("PHOTOS_TAKEN", "Photos taken", {
+        group: "PROCESSING_METHOD",
+        groupLabel: "Processing method",
+        sentence: "We take photos as part of this.",
+      }),
+      option("AUTOMATIC_RISK_SCORE", "Automatic risk score", {
+        group: "PROCESSING_METHOD",
+        groupLabel: "Processing method",
+        sentence: "The app works out a risk score from your answers. Your {{staff}} checks it.",
+      }),
+      option("HOME_VISITS", "Home visits", {
+        group: "CONTACT_METHOD",
+        groupLabel: "Contact method",
+        sentence: "We may visit your home about this.",
+      }),
+      option("OLD_METHOD", "Old method", {
+        group: "CONTACT_METHOD",
+        groupLabel: "Contact method",
+        sentence: "An old sentence.",
+        retired: true,
+        deprecatedIn: "notice.v1",
+        replacedBy: "HOME_VISITS",
+      }),
+    ],
+    internalTags: [
+      option("SCREENING", "Screening", { group: "ACTIVITY", groupLabel: "Activity" }),
+      // A group with no name in the wording: the page shows its code in plain words.
+      option("HEALTH_DATA", "Health data", { group: "SENSITIVE_DATA" }),
+    ],
+    dataItems: [
+      option("FULL_NAME", "Full name", { group: "IDENTITY", groupLabel: "Identity" }),
+      option("PHONE_NUMBER", "Phone number", { group: "CONTACT", groupLabel: "Contact" }),
+    ],
     recipientTypes: [option("HEALTH_PROVIDER", "Health care providers"), option("GOVERNMENT", "Government departments")],
     retentionTriggers: [option("LAST_VISIT", "the last visit"), option("REGISTRATION", "registration")],
     retentionUnits: [option("MONTHS", "months"), option("YEARS", "years")],
     withdrawalChannels: [
-      option("FIELD_WORKER", "Tell the field worker", { alwaysOn: true }),
-      option("PHONE", "Phone us", { alwaysOn: false }),
+      option("FIELD_WORKER", "Tell the field worker", { alwaysOn: true, phrase: "tell your {{staff}}" }),
+      option("PHONE", "Phone us", { alwaysOn: false, phrase: "call us" }),
+      option("EMAIL", "Email", { alwaysOn: false, phrase: "email us" }),
     ],
     withdrawalEffects: [
-      option("STOP_NEW_AND_SERVICES", "we stop collecting new information and stop services"),
-      option("STOP_NEW_ONLY", "we stop collecting new information"),
+      option("STOP_NEW_AND_SERVICES", "Stop collecting new information and stop the services that need it", {
+        phrase: "stop collecting new information and stop the services that need it",
+      }),
+      option("STOP_NEW_ONLY", "Stop collecting new information about you"),
     ],
     rights: [option("ACCESS", "See your information")],
     domainSamples: [option("HEALTH", "Health"), option("EDUCATION", "Education")],
+  },
+  wording: {
+    conditionsFallback: "health problems",
+    joinOr: "{{first}} or {{last}}",
+    joinAnd: "{{first}} and {{last}}",
+    separator: ", ",
+    withdrawal:
+      "You can withdraw your consent at any time, and it is as easy as giving it: {{channels}}. If you withdraw, we will {{effect}}. Care you have already received is not affected.",
   },
 });
 
@@ -103,7 +158,9 @@ export const purpose = (overrides = {}) => ({
   displayOrder: 0,
   dataItemCodes: ["FULL_NAME"],
   orgDataItemUuids: [],
-  tagCodes: ["PHOTOS_TAKEN"],
+  conditionCodes: [],
+  collectionMethodCodes: ["PHOTOS_TAKEN"],
+  internalTagCodes: [],
   links: [{ subjectTypeUuid: PERSON, programUuid: null, encounterTypeUuid: null }],
   translations: {},
   ...overrides,

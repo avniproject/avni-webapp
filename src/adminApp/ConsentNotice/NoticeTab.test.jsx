@@ -5,6 +5,7 @@ import NoticeTab from "./NoticeTab";
 import { linkOptions } from "./linkOptions";
 import {
   PERSON,
+  contact,
   draft,
   operationalModules,
   options,
@@ -43,13 +44,19 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const offered = linkOptions(operationalModules(), PERSON);
 const ownItems = [{ uuid: "di1", name: "Ration shop visits" }];
+const ashaContact = contact();
 // One copy, as the page keeps one in state, so unchanged rows can skip re-rendering.
 const theOptions = options();
 let container;
 let root;
 let latest;
 
-const Harness = ({ initial, readOnly = false, problems = [] }) => {
+const Harness = ({
+  initial,
+  readOnly = false,
+  problems = [],
+  theContact = ashaContact,
+}) => {
   const [notice, setNotice] = useState(initial);
   latest = notice;
   return (
@@ -58,6 +65,7 @@ const Harness = ({ initial, readOnly = false, problems = [] }) => {
       options={theOptions}
       offered={offered}
       orgDataItems={ownItems}
+      contact={theContact}
       readOnly={readOnly}
       problems={problems}
       onChange={setNotice}
@@ -129,6 +137,7 @@ describe("NoticeTab", () => {
       "Choose a category",
       "Screening and early detection",
       "Referral and follow-up",
+      "Ongoing care for a long-term condition",
     ]);
     assert.deepEqual(optionTexts(field("Recipient 1 type")), [
       "Choose a type",
@@ -147,8 +156,8 @@ describe("NoticeTab", () => {
     ]);
     assert.deepEqual(optionTexts(field("Withdrawal effect")), [
       "Choose what happens",
-      "we stop collecting new information and stop services",
-      "we stop collecting new information",
+      "Stop collecting new information and stop the services that need it",
+      "Stop collecting new information about you",
     ]);
     assert.isOk(checkbox("Tell the field worker"));
     assert.isOk(checkbox("Phone us"));
@@ -162,11 +171,16 @@ describe("NoticeTab", () => {
 
   it("hides a retired option from new picks, and marks it where already chosen", async () => {
     await open();
-    assert.deepEqual(await menuOptions("Purpose 1 tags"), []);
-    await open(draft({ purposes: [purpose({ tagCodes: ["OLD_TAG"] })] }));
+    assert.notInclude(
+      (await menuOptions("Purpose 1 methods")).join(),
+      "Old method",
+    );
+    await open(
+      draft({ purposes: [purpose({ collectionMethodCodes: ["OLD_METHOD"] })] }),
+    );
     assert.include(
       container.textContent,
-      "Old tag (retired; use Photos are taken)",
+      "Old method (retired; use Home visits)",
     );
   });
 
@@ -243,7 +257,9 @@ describe("NoticeTab", () => {
         displayOrder: 1,
         dataItemCodes: [],
         orgDataItemUuids: [],
-        tagCodes: [],
+        conditionCodes: [],
+        collectionMethodCodes: [],
+        internalTagCodes: [],
         links: [],
       },
     );
@@ -319,7 +335,7 @@ describe("NoticeTab: sections and items that open and close", () => {
     assert.include(header.textContent, "Purpose 2: Referral");
     assert.include(
       header.textContent,
-      "Screening and early detection · 1 form · 1 data item · 1 tag",
+      "Screening and early detection · 1 form · 1 data item · 0 conditions · 1 method · 0 internal tags",
     );
   });
 
@@ -439,5 +455,173 @@ describe("NoticeTab: sections and items that open and close", () => {
       (l) => l.textContent.trim() === "Unit",
     );
     assert.equal(label.getAttribute("data-shrink"), "true");
+  });
+});
+
+describe("NoticeTab: conditions, methods and internal tags", () => {
+  const says = (about) =>
+    container.querySelector(`[data-notice-says="${about}"]`);
+  const lines = (about) =>
+    [...says(about).querySelectorAll("[data-line]")].map(
+      (line) => line.textContent,
+    );
+  const marked = (about) =>
+    [...says(about).querySelectorAll("mark")].map((mark) => mark.textContent);
+  const headings = async (label) => {
+    await menuOptions(label);
+    return [
+      ...document.querySelectorAll('[role="listbox"] [id$="-heading"]'),
+    ].map((heading) => heading.textContent);
+  };
+
+  it("keeps the three kinds in three lists, and sends no tagCodes", async () => {
+    await open();
+    await pick("Purpose 1 conditions", "Diabetes");
+    await pick(
+      "Purpose 1 methods",
+      "Home visitsWe may visit your home about this.",
+    );
+    await pick("Purpose 1 internal tags", "Screening");
+    const [saved] = latest.purposes;
+    assert.deepEqual(saved.conditionCodes, ["DIABETES"]);
+    assert.deepEqual(saved.collectionMethodCodes, [
+      "PHOTOS_TAKEN",
+      "HOME_VISITS",
+    ]);
+    assert.deepEqual(saved.internalTagCodes, ["SCREENING"]);
+    assert.notProperty(saved, "tagCodes");
+    [
+      "Conditions and topics",
+      "Fills the blank in this category's sentence. Hidden when the category has no blank.",
+      "Collection and communication methods",
+      "Each one adds a sentence to the notice.",
+      "Internal tags",
+      "For your records only. Not shown in the notice.",
+    ].forEach((words) => assert.include(container.textContent, words));
+  });
+
+  it("shows what the notice will say as conditions and methods are picked", async () => {
+    await open();
+    assert.deepEqual(lines("conditions"), [
+      "We check you for early signs of: health problems.",
+    ]);
+    await pick("Purpose 1 conditions", "Oral cancer");
+    await pick("Purpose 1 conditions", "Hypertension");
+    assert.deepEqual(lines("conditions"), [
+      "We check you for early signs of: Oral cancer or Hypertension.",
+    ]);
+    assert.deepEqual(marked("conditions"), ["Oral cancer or Hypertension"]);
+    await choose(field("Purpose 1 category"), "CHRONIC_CARE");
+    assert.deepEqual(lines("conditions"), [
+      "We help you manage: Oral cancer and Hypertension, and check on you regularly.",
+    ]);
+    assert.deepEqual(lines("methods"), ["We take photos as part of this."]);
+  });
+
+  it("shows no methods sentence when none is picked", async () => {
+    await open(draft({ purposes: [purpose({ collectionMethodCodes: [] })] }));
+    assert.isNull(says("methods"));
+  });
+
+  it("offers conditions only where the category's sentence has a blank for them", async () => {
+    await open(
+      draft({ purposes: [purpose({ categoryCode: "REFERRAL_FOLLOWUP" })] }),
+    );
+    assert.isNull(field("Purpose 1 conditions"));
+    assert.notInclude(container.textContent, "Conditions and topics");
+    await choose(field("Purpose 1 category"), "SCREENING");
+    assert.isOk(field("Purpose 1 conditions"));
+  });
+
+  it("keeps conditions already picked when the category changes to one without a blank, and says so", async () => {
+    await open(
+      draft({ purposes: [purpose({ conditionCodes: ["DIABETES"] })] }),
+    );
+    await choose(field("Purpose 1 category"), "REFERRAL_FOLLOWUP");
+    assert.deepEqual(latest.purposes[0].conditionCodes, ["DIABETES"]);
+    assert.isOk(field("Purpose 1 conditions"));
+    assert.include(
+      container.textContent,
+      "This category's sentence doesn't use conditions or topics, so the notice won't show these.",
+    );
+    assert.isNull(says("conditions"));
+  });
+
+  it("puts methods, internal tags and data items under their group's name", async () => {
+    await open(draft({ purposes: [purpose({ dataItemCodes: [] })] }));
+    assert.deepEqual(await headings("Purpose 1 methods"), [
+      "Processing method",
+      "Contact method",
+    ]);
+    await open(
+      draft({ purposes: [purpose({ dataItemCodes: [], name: "B" })] }),
+    );
+    assert.deepEqual(await headings("Purpose 1 internal tags"), [
+      "Activity",
+      "Sensitive data",
+    ]);
+    await open(
+      draft({ purposes: [purpose({ dataItemCodes: [], name: "C" })] }),
+    );
+    assert.deepEqual(await headings("Purpose 1 Avni data items"), [
+      "Identity",
+      "Contact",
+    ]);
+  });
+
+  it("shows each method's sentence beside it in the menu, its blanks filled", async () => {
+    await open(draft({ purposes: [purpose({ collectionMethodCodes: [] })] }));
+    assert.deepEqual(await menuOptions("Purpose 1 methods"), [
+      "Photos takenWe take photos as part of this.",
+      "Automatic risk scoreThe app works out a risk score from your answers. Your health worker checks it.",
+      "Home visitsWe may visit your home about this.",
+    ]);
+  });
+
+  it("says how contact channels are used, and what the notice will say about withdrawing", async () => {
+    await open();
+    assert.include(container.textContent, "Contact channels");
+    assert.include(
+      container.textContent,
+      "How people can withdraw consent or use their other rights. At least the field worker is always offered.",
+    );
+    assert.include(container.textContent, "Tell the field worker (always on)");
+    assert.include(
+      lines("channels")[0],
+      "as easy as giving it: tell your health worker or call us. If you withdraw,",
+    );
+    assert.deepEqual(marked("channels"), [
+      "tell your health worker or call us",
+    ]);
+    await click(checkbox("Email"));
+    assert.deepEqual(marked("channels"), [
+      "tell your health worker, call us or email us",
+    ]);
+  });
+
+  it("explains words in brackets while the contact is not filled in", async () => {
+    await open(draft(), { theContact: null });
+    assert.include(
+      lines("channels")[0],
+      "tell your [what field staff are called] or call us",
+    );
+    assert.include(says("channels").textContent, "not filled in yet");
+    assert.notInclude(container.textContent, "{{");
+    assert.notInclude(says("methods").textContent, "not filled in yet");
+  });
+
+  it("leaves the sentences out for a published version, whose text is already fixed", async () => {
+    await open(draft({ status: "live", versionLabel: "2026.1.0" }), {
+      readOnly: true,
+    });
+    assert.isNull(container.querySelector("[data-notice-says]"));
+  });
+
+  it("uses the word tag only for internal tags", async () => {
+    await open();
+    assert.notMatch(
+      container.textContent.replace(/internal tags?/gi, ""),
+      /\btags?\b/i,
+    );
   });
 });
