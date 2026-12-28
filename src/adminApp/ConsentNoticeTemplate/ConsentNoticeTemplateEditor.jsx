@@ -1,4 +1,11 @@
-import { memo, useCallback, useEffect, useState } from "react";
+import {
+  Fragment,
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
   Accordion,
@@ -38,112 +45,30 @@ import {
   saveLanguage,
   saveStructure,
 } from "./ConsentTemplateSetApi";
+import {
+  LOCALE_NAMES,
+  blankExplanations,
+  isMissing,
+  refusalParts,
+  wordingSections,
+} from "./wordingGroups";
 
-const LOCALE_NAMES = Object.fromEntries(
-  localeChoices.map(({ id, name }) => [id, name]),
-);
-const CODE_LISTS = [
-  "categories",
-  "tags",
-  "dataItems",
-  "recipientTypes",
-  "retentionTriggers",
-  "retentionUnits",
-  "withdrawalChannels",
-  "withdrawalEffects",
-  "rights",
-  "domainSamples",
-];
-
-// The keys of every item a set carries: list codes first, in the structure's order, then the other keys, English first.
-// Display only. The server decides whether a set can be released.
-export const itemKeys = (structure, languages) => {
-  const fromStructure = CODE_LISTS.flatMap((list) =>
-    structure && structure[list] && typeof structure[list] === "object"
-      ? Object.keys(structure[list]).map((code) => `${list}.${code}`)
-      : [],
-  );
-  const english = languages.find((language) => language.locale === "en");
-  const others = languages.filter((language) => language.locale !== "en");
-  const fromContent = [english, ...others]
-    .filter(Boolean)
-    .flatMap((language) => Object.keys(language.content || {}));
-  return [...new Set([...fromStructure, ...fromContent])];
-};
-
-// Short plain names, of one to three words, for the groups of items, by the part of the key before the first dot.
-export const GROUP_TITLES = {
-  categories: "Purpose categories",
-  categorySentence: "Category sentences",
-  tags: "Tags",
-  tagGroup: "Tag groups",
-  dataItems: "Data items",
-  dataItemGroup: "Data item groups",
-  recipientTypes: "Recipients",
-  recipientSentence: "Recipient sentences",
-  disclosureSentence: "Sharing sentences",
-  retentionTriggers: "Retention start",
-  retentionUnits: "Time units",
-  retentionSentence: "Retention sentences",
-  withdrawalChannels: "Withdrawal channels",
-  withdrawalChannelPhrase: "Channel phrases",
-  withdrawalEffects: "Withdrawal effect",
-  withdrawalEffectPhrase: "Effect phrases",
-  withdrawalNotice: "Withdrawal notice",
-  rights: "Rights",
-  domainSamples: "Domain samples",
-  notice: "Notice wording",
-  heading: "Headings",
-  list: "Lists",
-};
-
-// "RISK_ASSESSMENT" and "riskAssessment" both read "Risk assessment".
-export const readable = (code) => {
-  const words = String(code)
-    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
-    .replace(/[_.]+/g, " ")
-    .trim()
-    .toLowerCase();
-  return words.charAt(0).toUpperCase() + words.slice(1);
-};
-
-const groupOf = (key) => {
-  const dot = key.indexOf(".");
-  return dot === -1 ? "" : key.slice(0, dot);
-};
-const groupTitle = (group) =>
-  group === "" ? "Other wording" : GROUP_TITLES[group] || readable(group);
-export const itemLabel = (key) => {
-  const group = groupOf(key);
-  return readable(group === "" ? key : key.slice(group.length + 1));
-};
-
-// The item keys in groups by the part before the first dot, groups in the order they first appear.
-export const groupedItemKeys = (keys) => {
-  const groups = [];
-  const byGroup = {};
-  keys.forEach((key) => {
-    const group = groupOf(key);
-    if (!byGroup[group]) {
-      byGroup[group] = { group, title: groupTitle(group), keys: [] };
-      groups.push(byGroup[group]);
-    }
-    byGroup[group].keys.push(key);
-  });
-  return groups;
-};
-
-const isBlank = (value) => typeof value !== "string" || value.trim() === "";
 const formatted = (structure) => JSON.stringify(structure, null, 2);
 const contentOf = (set, locale) => {
   const language = set.languages.find((l) => l.locale === locale);
   return (language && language.content) || {};
 };
 
-// One row of the wording table. Memoised, with a stable onChange, so typing in one row does not re-render the others.
+// One text of the wording table. An option's name and its sentences are rows of their own with no line between them.
+// Memoised on plain values, with a stable onChange, so typing in one row does not re-render the others.
 const WordingRow = memo(
   ({
     itemKey,
+    item,
+    what,
+    first,
+    last,
+    blanks,
     missing,
     showEnglish,
     englishText,
@@ -151,21 +76,33 @@ const WordingRow = memo(
     readOnly,
     onChange,
   }) => (
-    <TableRow data-key={itemKey} data-missing={missing ? "true" : "false"}>
-      <TableCell sx={{ width: "30%" }}>
-        <Typography variant="body2">{itemLabel(itemKey)}</Typography>
+    <TableRow
+      data-key={itemKey}
+      data-missing={missing ? "true" : "false"}
+      sx={last ? undefined : { "& > td": { borderBottom: 0, pb: 0 } }}
+    >
+      <TableCell sx={{ width: "30%", verticalAlign: "top" }}>
+        {first && (
+          <Typography variant="body2" sx={{ fontWeight: 500 }}>
+            {item}
+          </Typography>
+        )}
+        {what && <Typography variant="body2">{what}</Typography>}
         <Typography
           variant="caption"
           color="text.secondary"
-          sx={{ fontFamily: "monospace" }}
+          sx={{ fontFamily: "monospace", overflowWrap: "anywhere" }}
         >
           {itemKey}
         </Typography>
       </TableCell>
-      {showEnglish && <TableCell>{englishText}</TableCell>}
-      <TableCell>
+      {showEnglish && (
+        <TableCell sx={{ verticalAlign: "top" }}>{englishText}</TableCell>
+      )}
+      <TableCell sx={{ verticalAlign: "top" }}>
         <TextField
           size="small"
+          hiddenLabel
           fullWidth
           multiline
           disabled={readOnly}
@@ -173,6 +110,19 @@ const WordingRow = memo(
           onChange={(e) => onChange(itemKey, e.target.value)}
           slotProps={{ htmlInput: { "aria-label": itemKey } }}
         />
+        {blankExplanations(value || englishText, blanks).map(
+          ({ blank, from }) => (
+            <Typography
+              key={blank}
+              variant="caption"
+              component="div"
+              color="text.secondary"
+              data-blank={blank}
+            >
+              {`${blank} is filled with ${from}.`}
+            </Typography>
+          ),
+        )}
         {missing && (
           <Chip size="small" color="warning" label="Missing" sx={{ ml: 1 }} />
         )}
@@ -180,6 +130,68 @@ const WordingRow = memo(
     </TableRow>
   ),
 );
+
+// The rows of one group: a list of options, under their own headings where the list has them.
+const WordingTable = ({ parts, columns, children }) => (
+  <TableContainer>
+    <Table size="small">
+      <TableHead>
+        <TableRow>
+          {columns.map((column) => (
+            <TableCell key={column}>{column}</TableCell>
+          ))}
+        </TableRow>
+      </TableHead>
+      <TableBody>
+        {parts.map(({ heading, rows }) => (
+          <Fragment key={heading || ""}>
+            {heading && (
+              <TableRow data-part={heading}>
+                <TableCell
+                  colSpan={columns.length}
+                  sx={{
+                    backgroundColor: "grey.100",
+                    color: "primary.main",
+                    fontWeight: 700,
+                  }}
+                >
+                  {heading}
+                </TableCell>
+              </TableRow>
+            )}
+            {rows.map((row, index) =>
+              children(row, !rows[index + 1] || rows[index + 1].first),
+            )}
+          </Fragment>
+        ))}
+      </TableBody>
+    </Table>
+  </TableContainer>
+);
+
+// A refusal that lists problems shows one to a line, under the language it is about.
+const RefusalText = ({ message }) => {
+  const parts = refusalParts(message);
+  if (!parts) return message;
+  return (
+    <>
+      <Typography variant="body2" sx={{ fontWeight: 500 }}>
+        {parts.lead}
+      </Typography>
+      {parts.groups.map(({ title, items }) => (
+        <Box key={title} data-refusal-group={title} sx={{ mt: 0.5 }}>
+          {title && <Typography variant="body2">{title}</Typography>}
+          <Box component="ul" sx={{ m: 0, pl: 3 }}>
+            {items.map((item, index) => (
+              <li key={index}>{item}</li>
+            ))}
+          </Box>
+        </Box>
+      ))}
+      {parts.more && <Typography variant="body2">{parts.more}</Typography>}
+    </>
+  );
+};
 
 const ConsentNoticeTemplateEditor = () => {
   const { uuid } = useParams();
@@ -362,6 +374,12 @@ const ConsentNoticeTemplateEditor = () => {
       }
     });
 
+  // Worked out from the saved set, so typing leaves the rows where they are.
+  const sections = useMemo(
+    () => (set ? wordingSections(set.structure, set.languages) : []),
+    [set],
+  );
+
   if (!set) {
     return (
       <Box sx={{ p: 2 }}>
@@ -374,8 +392,14 @@ const ConsentNoticeTemplateEditor = () => {
     );
   }
 
-  const keys = itemKeys(set.structure, set.languages);
-  const groups = groupedItemKeys(keys);
+  const setAllGroups = (open) =>
+    setOpenGroups(
+      Object.fromEntries(
+        sections.flatMap((section) =>
+          section.groups.map((group) => [group.id, open]),
+        ),
+      ),
+    );
   const english = contentOf(set, "en");
   const saved = contentOf(set, locale);
   const isEnglish = locale === "en";
@@ -411,7 +435,7 @@ const ConsentNoticeTemplateEditor = () => {
             ) : undefined
           }
         >
-          {message}
+          <RefusalText message={message} />
           {staleCopy && " Reloading loses what you typed."}
         </Alert>
       )}
@@ -451,9 +475,9 @@ const ConsentNoticeTemplateEditor = () => {
       {tab === "structure" ? (
         <Box>
           <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-            The items this set has and their settings, written as JSON. Change
-            it only if you know the file format. The wording itself is on the
-            Notice text tab.
+            The options this set has and their settings, written as JSON. The
+            words are not here: they are under Notice text. Export gives you the
+            whole file, with both. Change this only if you know the file format.
           </Typography>
           <TextField
             multiline
@@ -514,90 +538,99 @@ const ConsentNoticeTemplateEditor = () => {
             )}
           </Box>
           <ExpandCollapseAll
-            onExpand={() =>
-              setOpenGroups(
-                Object.fromEntries(groups.map(({ group }) => [group, true])),
-              )
-            }
-            onCollapse={() =>
-              setOpenGroups(
-                Object.fromEntries(groups.map(({ group }) => [group, false])),
-              )
-            }
+            onExpand={() => setAllGroups(true)}
+            onCollapse={() => setAllGroups(false)}
           />
-          {groups.map(({ group, title, keys: groupKeys }) => {
-            const missingCount = groupKeys.filter((key) =>
-              isBlank(saved[key]),
-            ).length;
-            // A group starts open only when it has wording missing in this language.
-            const startsOpen = missingCount > 0;
-            const isOpen = group in openGroups ? openGroups[group] : startsOpen;
-            return (
-              <Accordion
-                key={group}
-                expanded={isOpen}
-                onChange={(event, open) =>
-                  setOpenGroups((prev) => ({ ...prev, [group]: open }))
-                }
-                disableGutters
-                variant="outlined"
-                data-group={group}
-              >
-                <AccordionSummary expandIcon={<ExpandMore />}>
-                  <Typography sx={{ fontWeight: 500, mr: 2 }}>
-                    {title}
-                  </Typography>
-                  <Typography color="text.secondary" variant="body2">
-                    {groupKeys.length === 1
-                      ? "1 item"
-                      : `${groupKeys.length} items`}
-                  </Typography>
-                  {missingCount > 0 && (
-                    <Chip
-                      size="small"
-                      color="warning"
-                      label={`${missingCount} missing`}
-                      sx={{ ml: 2 }}
-                    />
-                  )}
-                </AccordionSummary>
-                <AccordionDetails sx={{ p: 0 }}>
-                  <TableContainer>
-                    <Table size="small">
-                      <TableHead>
-                        <TableRow>
-                          <TableCell>Item</TableCell>
-                          {!isEnglish && <TableCell>English</TableCell>}
-                          <TableCell>
-                            {LOCALE_NAMES[locale] || locale}
-                          </TableCell>
-                        </TableRow>
-                      </TableHead>
-                      <TableBody>
-                        {groupKeys.map((key) => {
-                          const missing = isBlank(saved[key]);
-                          const shown =
-                            key in edits ? edits[key] : saved[key] || "";
-                          return (
-                            <WordingRow
-                              key={key}
-                              itemKey={key}
-                              missing={missing}
-                              showEnglish={!isEnglish}
-                              englishText={english[key] || ""}
-                              value={shown}
-                              readOnly={readOnly}
-                              onChange={changeWording}
+          {sections.map((section) => (
+            <Box key={section.id} data-section={section.id} sx={{ mb: 3 }}>
+              <Typography variant="h6" gutterBottom>
+                {section.title}
+              </Typography>
+              {section.groups.map((group) => {
+                const missingCount = group.parts
+                  .flatMap((part) => part.rows)
+                  .filter((row) => isMissing(row, saved)).length;
+                // A group starts open only when it has wording missing in this language.
+                const isOpen =
+                  group.id in openGroups
+                    ? openGroups[group.id]
+                    : missingCount > 0;
+                return (
+                  <Accordion
+                    key={group.id}
+                    expanded={isOpen}
+                    onChange={(event, open) =>
+                      setOpenGroups((prev) => ({ ...prev, [group.id]: open }))
+                    }
+                    disableGutters
+                    variant="outlined"
+                    data-group={group.id}
+                  >
+                    <AccordionSummary expandIcon={<ExpandMore />}>
+                      <Box>
+                        <Box
+                          sx={{ display: "flex", alignItems: "center", gap: 2 }}
+                        >
+                          <Typography sx={{ fontWeight: 500 }}>
+                            {group.title}
+                          </Typography>
+                          <Typography color="text.secondary" variant="body2">
+                            {group.options === 1
+                              ? "1 item"
+                              : `${group.options} items`}
+                          </Typography>
+                          {missingCount > 0 && (
+                            <Chip
+                              size="small"
+                              color="warning"
+                              label={`${missingCount} missing`}
                             />
-                          );
-                        })}
-                      </TableBody>
-                    </Table>
-                  </TableContainer>
-                </AccordionDetails>
-              </Accordion>
-            );
-          })}
+                          )}
+                        </Box>
+                        <Typography color="text.secondary" variant="body2">
+                          {group.help}
+                        </Typography>
+                      </Box>
+                    </AccordionSummary>
+                    <AccordionDetails sx={{ p: 0 }}>
+                      <WordingTable
+                        parts={group.parts}
+                        columns={[
+                          "Item",
+                          ...(isEnglish ? [] : ["English"]),
+                          LOCALE_NAMES[locale] || locale,
+                        ]}
+                      >
+                        {(row, last) => (
+                          <WordingRow
+                            key={row.key}
+                            itemKey={row.key}
+                            item={row.item}
+                            what={
+                              row.optional ? `${row.what} (optional)` : row.what
+                            }
+                            first={row.first}
+                            last={last}
+                            blanks={row.blanks}
+                            missing={isMissing(row, saved)}
+                            showEnglish={!isEnglish}
+                            englishText={english[row.key] || ""}
+                            value={
+                              row.key in edits
+                                ? edits[row.key]
+                                : saved[row.key] || ""
+                            }
+                            readOnly={readOnly}
+                            onChange={changeWording}
+                          />
+                        )}
+                      </WordingTable>
+                    </AccordionDetails>
+                  </Accordion>
+                );
+              })}
+            </Box>
+          ))}
           {!readOnly && (
             <Box sx={{ mt: 2 }}>
               <Button

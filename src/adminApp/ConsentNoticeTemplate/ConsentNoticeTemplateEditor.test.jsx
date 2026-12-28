@@ -1,12 +1,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { assert } from "chai";
-import ConsentNoticeTemplateEditor, {
-  GROUP_TITLES,
-  groupedItemKeys,
-  itemLabel,
-  readable,
-} from "./ConsentNoticeTemplateEditor";
+import ConsentNoticeTemplateEditor from "./ConsentNoticeTemplateEditor";
 import { httpClient } from "common/utils/httpClient";
 
 const mockNavigate = jest.fn();
@@ -142,11 +137,13 @@ describe("ConsentNoticeTemplateEditor: one language beside the English", () => {
     const keys = [...container.querySelectorAll("tr[data-key]")].map((r) =>
       r.getAttribute("data-key"),
     );
-    assert.deepEqual(keys, [
+    assert.equal(new Set(keys).size, keys.length);
+    assert.deepEqual(keys.slice(0, 3), [
       "categories.SCREENING",
+      "categorySentence.SCREENING",
       "rights.ACCESS",
-      "notice.title",
     ]);
+    assert.include(keys, "notice.title");
     assert.include(text(), "notice.v2");
     assert.equal(box("categories.SCREENING").value, "Screening");
   });
@@ -425,7 +422,10 @@ describe("ConsentNoticeTemplateEditor: add a language, edit the structure", () =
     await click(button("Advanced: JSON structure"));
     await typeInto(structureBox(), JSON.stringify({ rights: {} }));
     await click(button("Save structure"));
-    assert.include(text(), refusal);
+    assert.include(
+      text(),
+      "The structure can't be saved. Fix these first:rights.ERASURE is replaced by X, which is not in rights",
+    );
   });
 });
 
@@ -492,7 +492,15 @@ describe("ConsentNoticeTemplateEditor: release, and released sets read-only", ()
     await open();
     await click(button("Release"));
     await click(button("Yes, release"));
-    assert.include(text(), refusal);
+    const hindi = container.querySelector('[data-refusal-group="Hindi"]');
+    assert.deepEqual(
+      [...hindi.querySelectorAll("li")].map((li) => li.textContent),
+      [
+        "No text for Rights, Access (rights.ACCESS)",
+        "No text for Notice wording, Title (notice.title)",
+      ],
+    );
+    assert.include(text(), "notice.v2 can't be released. Fix these first:");
     assert.equal(button("Release") && button("Release").disabled, false);
   });
 
@@ -761,55 +769,95 @@ describe("ConsentNoticeTemplateEditor: review fixes", () => {
 });
 
 describe("ConsentNoticeTemplateEditor: items in readable groups", () => {
-  it("names each item and group in plain words", () => {
-    assert.equal(readable("RISK_ASSESSMENT"), "Risk assessment");
-    assert.equal(
-      readable("withdrawalChannelPhrase"),
-      "Withdrawal channel phrase",
-    );
-    assert.equal(itemLabel("categories.CONTACT"), "Contact");
-    assert.equal(itemLabel("notice.title"), "Title");
-    assert.deepEqual(
-      groupedItemKeys([
-        "categories.A",
-        "categorySentence.A",
-        "categories.B",
-        "plain",
-      ]).map(({ title, keys }) => [title, keys]),
-      [
-        ["Purpose categories", ["categories.A", "categories.B"]],
-        ["Category sentences", ["categorySentence.A"]],
-        ["Other wording", ["plain"]],
-      ],
-    );
-  });
+  const headerOf = (id) => container.querySelector(`[data-group="${id}"]`);
+  const isOpen = (id) =>
+    headerOf(id).querySelector("[aria-expanded]").getAttribute("aria-expanded");
 
-  it("keeps every group heading to three words or fewer", () => {
-    Object.values(GROUP_TITLES).forEach((title) =>
-      assert.isAtMost(title.split(" ").length, 3, title),
+  it("puts the groups under three headings, each with a line on what it does", async () => {
+    respond();
+    await open();
+    assert.deepEqual(
+      [...container.querySelectorAll("[data-section] h6")].map(
+        (h) => h.textContent,
+      ),
+      ["Options and their sentences", "Fixed notice text"],
+    );
+    assert.include(
+      headerOf("categories").textContent,
+      "Each purpose has one. Its sentence is printed in the notice.",
     );
   });
 
   it("shows a header per group with the count of items missing in the picked language", async () => {
+    draft.languages[0].content["categorySentence.SCREENING"] = "We check you.";
+    draft.languages[1].content["categorySentence.SCREENING"] = "हम जांचते हैं।";
     respond();
     await open();
     await choose(languagePicker(), "hi_IN");
-    const groups = [...container.querySelectorAll("[data-group]")];
-    assert.deepEqual(
-      groups.map((g) => g.getAttribute("data-group")),
-      ["categories", "rights", "notice"],
-    );
-    assert.include(groups[1].textContent, "Rights");
-    assert.include(groups[1].textContent, "1 missing");
+    assert.include(headerOf("rights").textContent, "Rights");
+    assert.include(headerOf("rights").textContent, "1 missing");
     // Only groups with wording missing start open.
-    const isOpen = (g) =>
-      g.querySelector("[aria-expanded]").getAttribute("aria-expanded");
-    assert.deepEqual(groups.map(isOpen), ["false", "true", "true"]);
-    assert.include(row("categories.SCREENING").textContent, "Screening");
-    assert.include(
-      row("categories.SCREENING").textContent,
-      "categories.SCREENING",
+    assert.equal(isOpen("categories"), "false");
+    assert.equal(isOpen("rights"), "true");
+    assert.equal(isOpen("notice"), "true");
+    await click(button("Expand all"));
+    assert.equal(isOpen("categories"), "true");
+    await click(button("Collapse all"));
+    assert.equal(isOpen("rights"), "false");
+  });
+
+  it("hides the rights list once every language has it, and shows it again if a language lacks it", async () => {
+    draft.languages[1].content["rights.ACCESS"] = "अधिकार";
+    respond();
+    await open();
+    assert.isNull(headerOf("rights"));
+    assert.isNull(row("rights.ACCESS"));
+  });
+
+  it("shows an option's sentence under its name, and what fills each blank in it as it is typed", async () => {
+    draft.languages[0].content["categorySentence.SCREENING"] =
+      "We check for {{conditions}}.";
+    respond();
+    await open();
+    const sentence = "categorySentence.SCREENING";
+    assert.equal(
+      row("categories.SCREENING").nextElementSibling.getAttribute("data-key"),
+      sentence,
     );
+    assert.include(
+      row(sentence).textContent,
+      "{{conditions}} is filled with the conditions and topics picked for the purpose.",
+    );
+    await typeInto(box(sentence), "We check for {{conditons}}.");
+    assert.include(
+      row(sentence).textContent,
+      "{{conditons}} is filled with nothing. Avni doesn't know this blank, so the set can't be released.",
+    );
+  });
+
+  it("offers a sentence no language has yet, and saves it", async () => {
+    respond({
+      "PUT /web/consentTemplateSet/set-1/language/en?version=3": {
+        locale: "en",
+        content: {},
+        templateSetVersion: 4,
+      },
+    });
+    await open();
+    await typeInto(box("categorySentence.SCREENING"), "We check you.");
+    await click(button("Save language"));
+    assert.equal(
+      JSON.parse(sentCalls()[0][1].body)["categorySentence.SCREENING"],
+      "We check you.",
+    );
+  });
+
+  it("says on the JSON tab where the words are and what Export gives", async () => {
+    respond();
+    await open();
+    await click(button("Advanced: JSON structure"));
+    assert.include(text(), "they are under Notice text");
+    assert.include(text(), "Export gives you the whole file");
   });
 
   it("keeps the language labels above their boxes, so they never sit on the first option", async () => {
