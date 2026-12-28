@@ -1,6 +1,14 @@
 import { assert } from "chai";
-import { categoryUsesConditions, conditionsSentence, methodSentence, noticeValues, textOf, withdrawalSentence } from "./noticePreview";
-import { contact, draft, options, purpose } from "./fixtures";
+import {
+  categoryUsesConditions,
+  conditionsSentence,
+  methodSentence,
+  noticeValues,
+  publishedSentences,
+  textOf,
+  withdrawalSentence,
+} from "./noticePreview";
+import { contact, draft, options, publishedNotice, purpose } from "./fixtures";
 
 // The expected sentences are those of avni-server's NoticeDocumentComposerTest, on the same wording set.
 const theOptions = options();
@@ -130,5 +138,62 @@ describe("noticePreview: the withdrawal sentence", () => {
     assert.include(said, "tell your [what field staff are called] or call us");
     assert.include(said, "we will [what happens when someone withdraws].");
     assert.notInclude(said, "{{");
+  });
+});
+
+describe("noticePreview: the sentences of a published notice", () => {
+  const live = (overrides) => draft({ status: "live", versionLabel: "2026.1.0", publishedNoticeUuid: "n1", ...overrides });
+  const section = (heading, paragraphs) => ({ heading, paragraphs, items: [] });
+
+  it("are taken from the published text as it stands", () => {
+    assert.deepEqual(publishedSentences(live(), publishedNotice()), {
+      purposes: {
+        p1: {
+          conditions: [[{ text: "We check you for early signs of: the conditions of that day." }]],
+          methods: [[{ text: "We took photos, in the words of that day." }]],
+        },
+      },
+      channels: [[{ text: "You can withdraw at any time: tell your ASHA or call us." }]],
+    });
+  });
+
+  it("keep to their own purpose, with a detail and two purposes of one name", () => {
+    const notice = live({
+      purposes: [
+        purpose({ detail: "More about it" }),
+        purpose({ uuid: "p2", collectionMethodCodes: ["PHOTOS_TAKEN", "HOME_VISITS"] }),
+        purpose({ uuid: "p3", collectionMethodCodes: [] }),
+      ],
+    });
+    const name = "Screening and early detection";
+    const { purposes, channels } = publishedSentences(
+      notice,
+      publishedNotice([
+        section(name, ["A", "More about it", "Information: x.", "photo 1"]),
+        section(name, ["B", "Information: y.", "photo 2", "visit 2"]),
+        section(name, ["C", "Information: z."]),
+      ]),
+    );
+    const texts = (sentences) => sentences.map(textOf);
+    assert.deepEqual([texts(purposes.p1.conditions), texts(purposes.p1.methods)], [["A"], ["photo 1"]]);
+    assert.deepEqual([texts(purposes.p2.conditions), texts(purposes.p2.methods)], [["B"], ["photo 2", "visit 2"]]);
+    assert.deepEqual([texts(purposes.p3.conditions), texts(purposes.p3.methods)], [["C"], []]);
+    assert.include(texts(channels)[0], "tell your ASHA");
+  });
+
+  it("are none at all when the published text can't be matched for certain", () => {
+    const { documents, ...rest } = publishedNotice();
+    const extraSection = publishedNotice();
+    extraSection.documents.en.sections.push(section("New part", ["x"]));
+    [
+      undefined,
+      rest,
+      { ...publishedNotice(), uuid: "another-notice" },
+      extraSection,
+      publishedNotice([section("Another name", ["A", "Information.", "photo"])]),
+      publishedNotice([section("Screening and early detection", ["A", "Information."])]),
+      publishedNotice([section("Screening and early detection", ["A", "Information.", "photo", "extra"])]),
+    ].forEach((published) => assert.isUndefined(publishedSentences(live(), published)));
+    assert.isUndefined(publishedSentences(live({ purposes: [purpose({ detail: "Not in the text" })] }), publishedNotice()));
   });
 });

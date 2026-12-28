@@ -906,3 +906,44 @@ describe("ConsentNoticePage: cloning and the contact banner", () => {
     assert.notInclude(urls.join(" "), "/changes");
   });
 });
+
+describe("ConsentNoticePage: what a published notice says", () => {
+  const LIVE = `GET /web/publishedConsentNotice/live?subjectTypeUuid=${PERSON}`;
+  const boxes = () =>
+    [...container.querySelectorAll("[data-notice-says]")].map(
+      (box) => box.textContent,
+    );
+  const publishedRoutes = () => routesFor({ versions: [summaryOf(live())] });
+
+  it("shows the text that was published, though the DPDP contact has changed since", async () => {
+    answer(publishedRoutes());
+    await open();
+    assert.deepEqual(boxes(), [
+      "The notice saysWe check you for early signs of: the conditions of that day.",
+      "The notice saysWe took photos, in the words of that day.",
+      "The notice saysYou can withdraw at any time: tell your ASHA or call us.",
+    ]);
+  });
+
+  it("shows no sentences, and no error, when the published text does not load", async () => {
+    const routes = publishedRoutes();
+    routes[LIVE] = new Error("No answer");
+    answer(routes);
+    await open();
+    assert.deepEqual(boxes(), []);
+    assert.isEmpty([...container.querySelectorAll(".MuiAlert-standardError")]);
+    assert.isOk(field("Purpose 1 name"));
+  });
+
+  it("still works the text out for a draft, without reading a published one", async () => {
+    answer(routesFor());
+    await open();
+    assert.lengthOf(boxes(), 3);
+    boxes().forEach((box) => assert.include(box, "The notice will say"));
+    assert.isEmpty(
+      httpClient.fetchJson.mock.calls.filter(([url]) =>
+        url.includes("publishedConsentNotice"),
+      ),
+    );
+  });
+});

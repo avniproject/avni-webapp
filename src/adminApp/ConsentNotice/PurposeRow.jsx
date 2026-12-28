@@ -99,7 +99,8 @@ const PurposeRow = memo(
     index,
     options,
     values,
-    showsText,
+    isPublished,
+    published,
     offered,
     orgDataItems,
     readOnly,
@@ -123,6 +124,15 @@ const PurposeRow = memo(
     const offersConditions = usesConditions || conditionCodes.length > 0;
     const sentenceOf = (code) =>
       methodSentence(code, purpose, options, orgDataItems, values);
+    // A published version's sentences are the stored ones, or none; they are never worked out again.
+    const sentences = isPublished
+      ? published || {}
+      : {
+          conditions: [
+            conditionsSentence(purpose, options, orgDataItems, values),
+          ],
+          methods: methodCodes.map(sentenceOf),
+        };
     return (
       <CollapsibleItem
         dataAttribute={{ "data-purpose": purpose.uuid }}
@@ -192,13 +202,12 @@ const PurposeRow = memo(
                 {UNUSED_CONDITIONS}
               </Alert>
             )}
-            {usesConditions && showsText && (
+            {usesConditions && (
               <NoticeWillSay
                 about="conditions"
                 highlight="conditions"
-                sentences={[
-                  conditionsSentence(purpose, options, orgDataItems, values),
-                ]}
+                published={isPublished}
+                sentences={sentences.conditions}
               />
             )}
           </>
@@ -220,12 +229,11 @@ const PurposeRow = memo(
             change({ collectionMethodCodes: pickedUuids(picked) })
           }
         />
-        {showsText && (
-          <NoticeWillSay
-            about="methods"
-            sentences={methodCodes.map(sentenceOf)}
-          />
-        )}
+        <NoticeWillSay
+          about="methods"
+          published={isPublished}
+          sentences={sentences.methods}
+        />
         <MultipleEntitySelect
           name="Internal tags"
           helpText="For your records only. Not shown in the notice."

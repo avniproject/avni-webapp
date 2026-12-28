@@ -148,3 +148,37 @@ export const withdrawalSentence = (options, values) => {
   const { withdrawal } = wordingOf(options);
   return isBlank(withdrawal) ? [] : fill(withdrawal, values);
 };
+
+// A published notice's own sentences, from the English text stored when it was published. Nothing is worked out again:
+// the DPDP Contact may have changed since. The stored text is sections without codes, in the order avni-server's
+// NoticeDocumentComposer writes them: the opening, the purposes' heading, one section per purpose, then recipients,
+// retention, withdrawal, rights, complaints, contact and the version line. A purpose's paragraphs are its category's
+// sentence, its detail if any, its data items, then a sentence per method. If anything differs from that, the answer
+// is undefined and the page shows nothing, rather than a sentence under the wrong choice.
+const BEFORE_PURPOSES = 2;
+const AFTER_PURPOSES = 7;
+const WITHDRAWAL_AFTER_PURPOSES = 2;
+
+export const publishedSentences = (notice, published) => {
+  if (!published || !published.documents || published.uuid !== notice.publishedNoticeUuid) return undefined;
+  const { sections } = published.documents.en || {};
+  const purposes = notice.purposes || [];
+  if (!Array.isArray(sections) || sections.length !== BEFORE_PURPOSES + purposes.length + AFTER_PURPOSES) return undefined;
+  const asWritten = (text) => [{ text }];
+
+  const byPurpose = {};
+  for (const [index, purpose] of purposes.entries()) {
+    const { heading, paragraphs } = sections[BEFORE_PURPOSES + index];
+    const beforeMethods = isBlank(purpose.detail) ? 2 : 3;
+    const methods = purpose.collectionMethodCodes || [];
+    if (heading !== purpose.name || paragraphs.length !== beforeMethods + methods.length) return undefined;
+    if (!isBlank(purpose.detail) && paragraphs[1] !== purpose.detail) return undefined;
+    byPurpose[purpose.uuid] = {
+      conditions: [asWritten(paragraphs[0])],
+      methods: paragraphs.slice(beforeMethods).map(asWritten),
+    };
+  }
+  const withdrawal = sections[BEFORE_PURPOSES + purposes.length + WITHDRAWAL_AFTER_PURPOSES].paragraphs;
+  if (withdrawal.length !== 1) return undefined;
+  return { purposes: byPurpose, channels: withdrawal.map(asWritten) };
+};

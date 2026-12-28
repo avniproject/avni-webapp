@@ -192,3 +192,37 @@ export const draft = (overrides = {}) => ({
   warnings: [],
   ...overrides,
 });
+
+// What GET /web/publishedConsentNotice/live answers for the fixture's notice, published while field staff were called
+// "ASHA" in the DPDP Contact.
+export const publishedNotice = (purposeSections) => {
+  const section = (heading, paragraphs = [], items = []) => ({ heading, paragraphs, items });
+  return {
+    uuid: "n1",
+    versionLabel: "2026.1.0",
+    status: "live",
+    documents: {
+      en: {
+        sections: [
+          section("Before we register you", ["Asha Trust is asking for your permission."]),
+          section("What we collect and why"),
+          ...(purposeSections || [
+            section("Screening and early detection", [
+              "We check you for early signs of: the conditions of that day.",
+              "Information: Full name.",
+              "We took photos, in the words of that day.",
+            ]),
+          ]),
+          section("Who we share it with", ["We share your information only with:"], ["Doctors (District hospital)."]),
+          section("How long we keep it", ["We keep your information for 5 years."]),
+          section("Withdrawing consent", ["You can withdraw at any time: tell your ASHA or call us."]),
+          section("Your rights", ["You can ask for a summary."]),
+          section("Complaints", ["Contact us first."]),
+          section("Contact", [], ["Asha Trust"]),
+          section(null, ["Notice version 2026.1.0 · Asha Trust"]),
+        ],
+        withdrawalSections: [],
+      },
+    },
+  };
+};

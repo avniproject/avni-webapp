@@ -13,6 +13,7 @@ import {
   createDraft,
   getChanges,
   getContact,
+  getLiveNotice,
   getOptions,
   getVersion,
   isDraftExistsRefusal,
@@ -101,6 +102,8 @@ const ConsentNoticePage = () => {
   const [notice, setNotice] = useState();
   const [edited, setEdited] = useState();
   const [options, setOptions] = useState();
+  // The live notice with its text as published, while the page shows that version.
+  const [liveNotice, setLiveNotice] = useState();
   const [domain, setDomain] = useState("");
   const [message, setMessage] = useState();
   const [staleCopy, setStaleCopy] = useState(false);
@@ -161,6 +164,12 @@ const ConsentNoticePage = () => {
         setOptions(ownOptions);
         showVersion(tree);
         setChangeCheck(undefined);
+        if (tree.status === "live") {
+          // Without the published text the page only leaves its sentences out, so a failure is not worth a message.
+          getLiveNotice(subjectTypeUuid)
+            .then((published) => !isStale() && setLiveNotice(published))
+            .catch(() => {});
+        }
         if (tree.status !== "draft") return;
         try {
           const changes = await getChanges(tree.uuid);
@@ -187,6 +196,7 @@ const ConsentNoticePage = () => {
     setVersions(undefined);
     showVersion(undefined);
     setOptions(undefined);
+    setLiveNotice(undefined);
     setMessage(undefined);
     setChangeCheck(undefined);
     setModules(undefined);
@@ -540,6 +550,7 @@ const ConsentNoticePage = () => {
             offered={offered}
             orgDataItems={orgDataItems || NONE}
             contact={contact}
+            liveNotice={liveNotice}
             readOnly={readOnly}
             problems={problems}
             onChange={setEdited}

@@ -1,6 +1,6 @@
 import { act } from "react";
 import { httpClient } from "common/utils/httpClient";
-import { PERSON, contact, draft, operationalModules, options } from "./fixtures";
+import { PERSON, contact, draft, operationalModules, options, publishedNotice } from "./fixtures";
 
 // The calls the Consent Notices page makes, answered from a table; anything not in it fails the test loudly.
 export const editor = { privileges: [{ privilegeType: "EditConsentNotice" }] };
@@ -48,6 +48,7 @@ export const routesFor = ({ versions, trees = {}, changes = noChanges(), theCont
     "GET /web/consentNoticeVersion/v2": theDraft,
     "GET /web/consentNoticeVersion/v1": live(),
     "GET /web/consentNoticeVersion/v2/changes": changes,
+    [`GET /web/publishedConsentNotice/live?subjectTypeUuid=${PERSON}`]: publishedNotice(),
   };
   Object.entries(trees).forEach(([uuid, tree]) => (routes[`GET /web/consentNoticeVersion/${uuid}`] = tree));
   return routes;

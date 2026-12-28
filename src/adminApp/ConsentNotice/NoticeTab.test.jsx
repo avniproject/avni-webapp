@@ -610,13 +610,6 @@ describe("NoticeTab: conditions, methods and internal tags", () => {
     assert.notInclude(says("methods").textContent, "not filled in yet");
   });
 
-  it("leaves the sentences out for a published version, whose text is already fixed", async () => {
-    await open(draft({ status: "live", versionLabel: "2026.1.0" }), {
-      readOnly: true,
-    });
-    assert.isNull(container.querySelector("[data-notice-says]"));
-  });
-
   it("uses the word tag only for internal tags", async () => {
     await open();
     assert.notMatch(

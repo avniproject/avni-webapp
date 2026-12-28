@@ -36,6 +36,10 @@ export const cloneVersion = async (uuid) => (await write(`${BASE}/${uuid}/clone`
 export const publishVersion = async (uuid, { versionLabel, reconsentRequired, version }) =>
   (await write(`${BASE}/${uuid}/publish`, "POST", { versionLabel, reconsentRequired, version })).json;
 
+// The live notice with its text as published ({documents: {en: {sections}}}).
+export const getLiveNotice = async (subjectTypeUuid) =>
+  (await httpClient.fetchJson(`/web/publishedConsentNotice/live?subjectTypeUuid=${encodeURIComponent(subjectTypeUuid)}`)).json;
+
 export const getChanges = async (uuid) => (await httpClient.fetchJson(`${BASE}/${uuid}/changes`)).json;
 
 export const listOrgDataItems = listOwnItems;

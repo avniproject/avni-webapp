@@ -23,6 +23,7 @@ import NoticeWillSay from "./NoticeWillSay";
 import {
   alwaysOnChannels,
   noticeValues,
+  publishedSentences,
   withAlwaysOn,
   withdrawalSentence,
 } from "./noticePreview";
@@ -193,6 +194,7 @@ const NoticeTab = ({
   offered,
   orgDataItems,
   contact,
+  liveNotice,
   readOnly,
   problems = EMPTY,
   onChange,
@@ -307,12 +309,17 @@ const NoticeTab = ({
       contact,
     ],
   );
+  // A published version shows the text stored when it was published; only a draft's is worked out here.
+  const isPublished = !!notice && notice.status !== "draft";
+  const published = useMemo(
+    () => (isPublished ? publishedSentences(notice, liveNotice) : undefined),
+    [isPublished, notice, liveNotice],
+  );
   if (!notice || !options) return null;
 
-  // A published version's text was fixed when it was published, with the contact of that day, so it is not worked out
-  // again here.
-  const showsText = notice.status === "draft";
-
+  const channelSentences = isPublished
+    ? published && published.channels
+    : [withdrawalSentence(options, values)];
   const chosenChannels = withAlwaysOn(options, notice.withdrawalChannels);
   // The one that is always on comes first, as it does in the notice.
   const channels = sortBy(
@@ -360,7 +367,8 @@ const NoticeTab = ({
             index={index}
             options={options}
             values={values}
-            showsText={showsText}
+            isPublished={isPublished}
+            published={published && published.purposes[purpose.uuid]}
             offered={offered}
             orgDataItems={orgDataItems}
             readOnly={readOnly}
@@ -526,13 +534,12 @@ const NoticeTab = ({
           })}
         </FormGroup>
         <NoticeProblems place="withdrawalChannels" placed={placed} />
-        {showsText && (
-          <NoticeWillSay
-            about="channels"
-            highlight="channels"
-            sentences={[withdrawalSentence(options, values)]}
-          />
-        )}
+        <NoticeWillSay
+          about="channels"
+          highlight="channels"
+          published={isPublished}
+          sentences={channelSentences}
+        />
         <Box sx={{ display: "flex", flexWrap: "wrap", gap: 2, mt: 3, mb: 1 }}>
           <SingleChoice
             label="When someone withdraws"
