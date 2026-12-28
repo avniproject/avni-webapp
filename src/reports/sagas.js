@@ -1,4 +1,4 @@
-import { all, call, put, takeLatest } from "redux-saga/effects";
+import { all, call, put, takeLatest, take } from "redux-saga/effects";
 import { forkRestartingOnNetworkError } from "../rootApp/restartOnNetworkError";
 import { setOperationalModules, setUploadStatus, types } from "./reducers";
 import api from "./api";
@@ -14,12 +14,19 @@ export function* onLoadWorker() {
 }
 
 export function* getExportJobStatusesWatcher() {
-  yield takeLatest(types.GET_UPLOAD_JOB_STATUSES, getExportJobStatusesWorker);
+  while (true) {
+    const action = yield take(types.GET_UPLOAD_JOB_STATUSES);
+    yield call(getExportJobStatusesWorker, action);
+  }
 }
 
 export function* getExportJobStatusesWorker({ page }) {
-  const jobStatus = yield call(api.fetchUploadJobStatuses, { page });
-  yield put(setUploadStatus(jobStatus));
+  try {
+    const jobStatus = yield call(api.fetchUploadJobStatuses, { page });
+    yield put(setUploadStatus(jobStatus));
+  } finally {
+    yield put({ type: types.FINISH_UPLOAD_JOB_STATUSES });
+  }
 }
 
 export default function* onLoadSaga() {

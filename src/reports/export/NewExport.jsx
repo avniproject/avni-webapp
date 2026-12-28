@@ -11,34 +11,37 @@ import api from "../api";
 import { Privilege } from "openchs-models";
 import UserInfo from "../../common/model/UserInfo";
 import { useTranslation } from "react-i18next";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import exportRequest from "./ExportV2ReferenceRequest.json";
 
 const StyledButton = styled(Button)({
-  color: "#3f51b5"
+  color: "#3f51b5",
 });
 
 const StyledTypography = styled(Typography)(({ theme }) => ({
   fontSize: "20px",
   fontWeight: "500",
   marginLeft: theme.spacing(1.25), // 10px
-  marginBottom: theme.spacing(1.25) // 10px
+  marginBottom: theme.spacing(1.25), // 10px
 }));
 
 const StyledPaper = styled(Paper)(({ theme }) => ({
-  marginBottom: theme.spacing(12.5) // 100px
+  marginBottom: theme.spacing(12.5), // 100px
 }));
 
 const NewExport = () => {
   const dispatch = useDispatch();
   const operationalModules = useSelector(
-    state => state.reports.operationalModules
+    (state) => state.reports.operationalModules,
   );
   const exportJobStatuses = useSelector(
-    state => state.reports.exportJobStatuses
+    (state) => state.reports.exportJobStatuses,
   );
-  const userInfo = useSelector(state => state.app.userInfo);
+  const userInfo = useSelector((state) => state.app.userInfo);
   const { t } = useTranslation();
+  const submittingRef = useRef(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [exportQueued, setExportQueued] = useState(false);
 
   useEffect(() => {
     dispatch(getOperationalModules());
@@ -56,20 +59,32 @@ const NewExport = () => {
   }
 
   const onStartExportHandler = async () => {
-    let parsedJsonRequest = safeParseCustomRequestJson();
-    if (!parsedJsonRequest) {
-      return;
+    if (submittingRef.current) return;
+    const parsedJsonRequest = safeParseCustomRequestJson();
+    if (!parsedJsonRequest) return;
+    submittingRef.current = true;
+    setIsSubmitting(true);
+    setExportQueued(false);
+
+    try {
+      const [, error] = await api.startExportV2Job(parsedJsonRequest);
+      if (error === null) {
+        setExportQueued(true);
+        setTimeout(() => dispatch(getUploadStatuses(0)), 1000);
+      } else {
+        alert(error || "Unable to queue export");
+      }
+    } catch (error) {
+      alert(error.message || "Unable to queue export");
+    } finally {
+      submittingRef.current = false;
+      setIsSubmitting(false);
     }
-    const [ok, error] = await api.startExportV2Job(parsedJsonRequest);
-    if (!ok && error) {
-      alert(error);
-    }
-    setTimeout(() => dispatch(getUploadStatuses(0)), 1000);
   };
 
   const allowReportGeneration = UserInfo.hasPrivilege(
     userInfo,
-    Privilege.PrivilegeType.Analytics
+    Privilege.PrivilegeType.Analytics,
   );
 
   return (
@@ -85,7 +100,7 @@ const NewExport = () => {
               border: 1,
               mb: 2,
               borderColor: "#ddd",
-              p: 2
+              p: 2,
             }}
           >
             <DocumentationContainer filename={"Report.md"}>
@@ -107,14 +122,19 @@ const NewExport = () => {
                     color="primary"
                     aria-haspopup="false"
                     onClick={onStartExportHandler}
-                    disabled={!customRequest}
+                    disabled={!customRequest || isSubmitting}
                   >
-                    Generate Export
+                    {isSubmitting ? "Submitting..." : "Generate Export"}
                   </StyledButton>
                   <StyledTypography component="span">
                     {t("newLongitudinalExportWarningMessage")}
                   </StyledTypography>
                 </Grid>
+              )}
+              {exportQueued && (
+                <Typography role="status" color="success.main">
+                  Export queued successfully.
+                </Typography>
               )}
             </DocumentationContainer>
           </Box>
