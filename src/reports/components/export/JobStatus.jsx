@@ -1,7 +1,7 @@
 import { useSelector, useDispatch } from "react-redux";
 import { styled } from "@mui/material/styles";
 import { getUploadStatuses } from "../../reducers";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import {
   Table,
   TableHead,
@@ -10,7 +10,7 @@ import {
   TableBody,
   Box,
   TablePagination,
-  Button
+  Button,
 } from "@mui/material";
 import { find, get, isNil, map } from "lodash";
 import { format, isValid } from "date-fns";
@@ -21,22 +21,22 @@ import { Refresh, CloudDownload } from "@mui/icons-material";
 const StyledBox = styled(Box)(({ theme }) => ({
   display: "flex",
   flexDirection: "column",
-  marginTop: theme.spacing(3)
+  marginTop: theme.spacing(3),
 }));
 
 const StyledTable = styled(Table)({
-  minWidth: 340
+  minWidth: 340,
 });
 
 const StyledTableCellHeader = styled(TableCell)({
   paddingRight: 4,
   paddingLeft: 5,
-  fontWeight: "bold"
+  fontWeight: "bold",
 });
 
 const StyledTableCellRow = styled(TableCell)({
   paddingRight: 4,
-  paddingLeft: 5
+  paddingLeft: 5,
 });
 
 const StyledPagination = styled(TablePagination)({
@@ -44,16 +44,16 @@ const StyledPagination = styled(TablePagination)({
   justifyContent: "flex-end",
   alignItems: "center",
   "& .MuiTablePagination-displayedRows": {
-    margin: 0
-  }
+    margin: 0,
+  },
 });
 
 const JobStatus = ({
-  operationalModules: { subjectTypes, programs, encounterTypes }
+  operationalModules: { subjectTypes, programs, encounterTypes },
 }) => {
   const dispatch = useDispatch();
   const exportJobStatuses = useSelector(
-    state => state.reports.exportJobStatuses
+    (state) => state.reports.exportJobStatuses,
   );
 
   useEffect(() => {
@@ -62,12 +62,34 @@ const JobStatus = ({
 
   const rowsPerPage = 10;
   const [page, setPage] = useState(0);
+  const isLoading = useSelector((state) => state.reports.exportJobsLoading);
+  const pollingDelay = useRef(10000);
 
-  const formatDate = date =>
+  const hasPendingJobs = (exportJobStatuses?.content || []).some((job) =>
+    ["STARTING", "STARTED"].includes(job.status),
+  );
+
+  useEffect(() => {
+    if (!hasPendingJobs) {
+      pollingDelay.current = 10000;
+      return;
+    }
+
+    if (isLoading) return;
+
+    const timer = setTimeout(() => {
+      pollingDelay.current = Math.min(pollingDelay.current * 2, 60000);
+      dispatch(getUploadStatuses(page));
+    }, pollingDelay.current);
+
+    return () => clearTimeout(timer);
+  }, [dispatch, page, hasPendingJobs, isLoading, exportJobStatuses]);
+
+  const formatDate = (date) =>
     isNil(date) || !isValid(new Date(date))
       ? date
       : format(new Date(date), "yyyy-MM-dd HH:mm");
-  const isoDateFormat = date =>
+  const isoDateFormat = (date) =>
     isNil(date) || !isValid(new Date(date))
       ? date
       : format(new Date(date), "yyyy-MM-dd");
@@ -77,6 +99,7 @@ const JobStatus = ({
       : `${isoDateFormat(startDate)} to ${isoDateFormat(endDate)}`;
 
   const handleChangePage = (event, newPage) => {
+    if (isLoading) return;
     setPage(newPage);
     dispatch(getUploadStatuses(newPage));
   };
@@ -90,7 +113,7 @@ const JobStatus = ({
     programUUID,
     encounterTypeUUID,
     startDate,
-    endDate
+    endDate,
   }) => {
     const outFileName = [
       findEntityByUUID(subjectTypes, subjectTypeUUID).name,
@@ -98,17 +121,17 @@ const JobStatus = ({
       findEntityByUUID(encounterTypes, encounterTypeUUID)
         .operationalEncounterTypeName,
       isoDateFormat(startDate),
-      isoDateFormat(endDate)
+      isoDateFormat(endDate),
     ]
       .filter(Boolean)
       .join("_");
     http
       .get(`/export/download?fileName=${fileName}`, { responseType: "blob" })
-      .then(response => {
+      .then((response) => {
         fileDownload(response.data, `${outFileName}.csv`);
       })
-      .catch(error =>
-        alert(`${error.message} Error occurred while downloading file`)
+      .catch((error) =>
+        alert(`${error.message} Error occurred while downloading file`),
       );
   };
 
@@ -117,9 +140,13 @@ const JobStatus = ({
       <Box
         sx={{ display: "flex", justifyContent: "flex-end", marginBottom: 2 }}
       >
-        <Button color="primary" onClick={() => dispatch(getUploadStatuses(0))}>
+        <Button
+          color="primary"
+          disabled={isLoading}
+          onClick={() => dispatch(getUploadStatuses(page))}
+        >
           <Refresh />
-          {" Refresh"}
+          {isLoading ? " Refreshing..." : " Refresh"}
         </Button>
       </Box>
       <StyledTable>
@@ -137,7 +164,7 @@ const JobStatus = ({
           </TableRow>
         </TableHead>
         <TableBody>
-          {map(get(exportJobStatuses, "content"), status => (
+          {map(get(exportJobStatuses, "content"), (status) => (
             <TableRow key={status.uuid}>
               <StyledTableCellRow>{status.reportType}</StyledTableCellRow>
               <StyledTableCellRow>
@@ -186,8 +213,8 @@ const JobStatus = ({
         slotProps={{
           actions: {
             previousButton: { "aria-label": "previous page" },
-            nextButton: { "aria-label": "next page" }
-          }
+            nextButton: { "aria-label": "next page" },
+          },
         }}
         onPageChange={handleChangePage}
       />
