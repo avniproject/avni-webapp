@@ -195,22 +195,32 @@ const CatchmentFormContent = ({
         toolTipKey="ADMIN_CATCHMENT_NAME"
       />
 
-      <ToolTipContainer toolTipKey="ADMIN_CATCHMENT_LOCATIONS">
-        <div style={{ maxWidth: 400 }}>
-          <ReferenceArrayInput
-            reference="locations"
-            source="locationIds"
-            perPage={1000}
-            label="Locations"
-          >
-            <StyledAutocompleteArrayInput
-              optionText={optionRenderer}
-              translateChoice={false}
-              filterToQuery={(searchText) => ({ title: searchText })}
-            />
-          </ReferenceArrayInput>
-        </div>
-      </ToolTipContainer>
+      <div style={{ width: "100%" }}>
+        <ToolTipContainer
+          toolTipKey="ADMIN_CATCHMENT_LOCATIONS"
+          styles={{ flex: "1 1 auto", minWidth: 0 }}
+        >
+          <div style={{ width: "100%" }}>
+            <ReferenceArrayInput
+              reference="locations"
+              source="locationIds"
+              perPage={1000}
+              label="Locations"
+            >
+              <StyledAutocompleteArrayInput
+                fullWidth
+                sx={{
+                  width: "100%",
+                  "& .MuiInputBase-root": { width: "100%" },
+                }}
+                optionText={optionRenderer}
+                translateChoice={false}
+                filterToQuery={(searchText) => ({ title: searchText })}
+              />
+            </ReferenceArrayInput>
+          </div>
+        </ToolTipContainer>
+      </div>
 
       <TextInput
         source="deleteFastSync"
