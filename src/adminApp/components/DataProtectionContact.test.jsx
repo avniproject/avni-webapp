@@ -450,3 +450,48 @@ describe("Data protection contact card, when the load or save goes astray", () =
     assert.equal(input("publicName").value, "Newer Trust");
   });
 });
+
+describe("The hint about what field staff are called", () => {
+  const HINT =
+    'One word or phrase for one person, as beneficiaries would say it, such as "health worker".';
+  const preview = () => container.querySelector("[data-staff-preview]");
+
+  it("asks for one person's name, and shows what the notice will say as it is typed", async () => {
+    await openCard({ dataProtectionContact: storedContact });
+    assert.include(container.textContent, HINT);
+    assert.equal(
+      preview().textContent,
+      'The notice will say: "tell your ASHA worker"',
+    );
+    await type(input("staffTerm"), " health worker ");
+    assert.equal(
+      preview().textContent,
+      'The notice will say: "tell your health worker"',
+    );
+    await type(input("staffTerm"), "  ");
+    assert.isNull(preview());
+    assert.include(container.textContent, HINT);
+  });
+
+  it("leaves whatever is typed as it is, and lets it be saved", async () => {
+    httpClient.put.mockResolvedValue({ status: 200, data: { settings: {} } });
+    await openCard({ dataProtectionContact: storedContact });
+    await type(input("staffTerm"), "employees");
+    await click(button("Save"));
+    assert.equal(sentContact().staffTerm, "employees");
+  });
+
+  it("gives a short hint under each language's word too, and under no other field", async () => {
+    await openCard({
+      languages: ["en", "hi_IN"],
+      dataProtectionContact: storedContact,
+    });
+    const translated = (field) =>
+      container.querySelector(`[data-translation="hi_IN.${field}"]`)
+        .textContent;
+    const hint =
+      "One word or phrase for one person, as beneficiaries would say it in Hindi.";
+    assert.include(translated("staffTerm"), hint);
+    assert.notInclude(translated("role"), "One word or phrase");
+  });
+});

@@ -30,6 +30,20 @@ export const CONTACT_FIELDS = [
 // The only fields the server accepts a translation for (DataProtectionContactValidator.TRANSLATABLE_FIELDS).
 export const TRANSLATABLE_FIELDS = ["publicName", "role", "staffTerm"];
 
+// The word goes inside sentences such as "tell your health worker", so it names one person.
+const ONE_PERSON =
+  "One word or phrase for one person, as beneficiaries would say it";
+const staffHint = (staffTerm) => (
+  <>
+    {`${ONE_PERSON}, such as "health worker".`}
+    {staffTerm !== "" && (
+      <span data-staff-preview style={{ display: "block" }}>
+        {`The notice will say: "tell your ${staffTerm}"`}
+      </span>
+    )}
+  </>
+);
+
 const labelOf = (field) => CONTACT_FIELDS.find((f) => f.field === field).label;
 const trimmed = (value) => (typeof value === "string" ? value.trim() : "");
 
@@ -259,6 +273,11 @@ export const DataProtectionContact = ({
             fullWidth
             value={draft.fields[field]}
             onChange={(event) => changeField(field, event.target.value)}
+            helperText={
+              field === "staffTerm"
+                ? staffHint(trimmed(draft.fields[field]))
+                : undefined
+            }
             disabled={!hasEditPrivilege}
           />
         ))}
@@ -311,6 +330,11 @@ export const DataProtectionContact = ({
                         value={draft.translations[locale][field]}
                         onChange={(event) =>
                           changeTranslation(locale, field, event.target.value)
+                        }
+                        helperText={
+                          field === "staffTerm"
+                            ? `${ONE_PERSON} in ${languageName}.`
+                            : undefined
                         }
                         disabled={!hasEditPrivilege}
                       />
