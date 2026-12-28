@@ -21,6 +21,7 @@ import {
 import { Add, Delete, Edit } from "@mui/icons-material";
 import {
   getCatalogue,
+  groupName,
   groupOptions,
   isRetired,
   listOwnItems,
@@ -139,7 +140,9 @@ const PersonalDataItems = () => {
                   <TableCell>
                     <a href={`#${showPath(item.uuid)}`}>{item.name}</a>
                   </TableCell>
-                  <TableCell>{item.groupCode}</TableCell>
+                  <TableCell>
+                    {groupName(catalogue.items, item.groupCode)}
+                  </TableCell>
                   <TableCell>
                     {item.isSensitive && (
                       <Chip label="Sensitive" size="small" color="warning" />
@@ -199,7 +202,9 @@ const PersonalDataItems = () => {
               {catalogue.items.map((item) => (
                 <TableRow key={item.code}>
                   <TableCell>{item.label || item.code}</TableCell>
-                  <TableCell>{item.group}</TableCell>
+                  <TableCell>
+                    {groupName(catalogue.items, item.group)}
+                  </TableCell>
                   <TableCell>
                     {isRetired(item) && <Chip label="retired" size="small" />}
                   </TableCell>

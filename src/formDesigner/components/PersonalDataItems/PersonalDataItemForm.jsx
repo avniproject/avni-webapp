@@ -15,6 +15,7 @@ import {
   createOwnItem,
   getCatalogue,
   getOwnItem,
+  groupName,
   groupOptions,
   refusalMessage,
   updateOwnItem,
@@ -153,7 +154,7 @@ const PersonalDataItemForm = ({ uuid }) => {
           <option value="" />
           {groups.map((group) => (
             <option key={group} value={group}>
-              {group}
+              {groupName(catalogue.items, group)}
             </option>
           ))}
         </TextField>

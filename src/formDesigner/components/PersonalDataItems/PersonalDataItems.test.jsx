@@ -36,6 +36,7 @@ const catalogue = {
         code: "FULL_NAME",
         label: "Full name",
         group: "IDENTITY",
+        groupLabel: "Who the person is",
         retired: false,
         deprecatedIn: null,
       },
@@ -124,14 +125,15 @@ describe("Personal Data Items", () => {
     answer();
     await open();
     assert.include(section("catalogue").textContent, "Full name");
-    assert.include(rowOf("Full name").textContent, "IDENTITY");
-    assert.include(rowOf("Blood sugar readings").textContent, "HEALTH");
+    assert.include(rowOf("Full name").textContent, "Who the person is");
+    // No name in the wording set: the code in plain words.
+    assert.include(rowOf("Blood sugar readings").textContent, "Health");
     assert.include(section("own").textContent, "Ration shop visits");
     assert.include(
       rowOf("Ration shop visits").textContent,
-      "SOCIAL_AND_ECONOMIC",
+      "Social and economic",
     );
-    assert.include(rowOf("HIV status").textContent, "HEALTH");
+    assert.include(rowOf("HIV status").textContent, "Health");
     assert.include(rowOf("HIV status").textContent, "Sensitive");
   });
 

@@ -1,4 +1,5 @@
 import { httpClient } from "common/utils/httpClient";
+import { readableCode } from "common/utils/readableCode";
 
 // The organisation's own items (avni-server#1140). Refusals come back as {message}: 400, 403, 404 or 409.
 const BASE = "/web/consentPersonalDataItem";
@@ -31,6 +32,12 @@ export const groupOptions = (catalogue) =>
         .filter(Boolean),
     ),
   ].sort();
+
+// A group's name in the wording set, or its code in plain words when the set has none.
+export const groupName = (catalogue, code) => {
+  const named = catalogue.find((catalogueItem) => catalogueItem.group === code && catalogueItem.groupLabel);
+  return named ? named.groupLabel : readableCode(code || "");
+};
 
 export const listOwnItems = async () => (await httpClient.fetchJson(BASE)).json;
 

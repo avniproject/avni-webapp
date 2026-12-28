@@ -4,7 +4,12 @@ import { useSelector } from "react-redux";
 import { Title } from "react-admin";
 import { Alert, Box, Button, Chip, Typography } from "@mui/material";
 import { Edit } from "@mui/icons-material";
-import { getOwnItem, refusalMessage } from "./PersonalDataItemApi";
+import {
+  getCatalogue,
+  getOwnItem,
+  groupName,
+  refusalMessage,
+} from "./PersonalDataItemApi";
 import { canEditPersonalDataItems, editPath } from "./PersonalDataItemAccess";
 
 const PersonalDataItemShow = () => {
@@ -13,6 +18,7 @@ const PersonalDataItemShow = () => {
   const userInfo = useSelector((state) => state.app.userInfo);
   const canEdit = canEditPersonalDataItems(userInfo);
   const [item, setItem] = useState();
+  const [catalogue, setCatalogue] = useState([]);
   const [error, setError] = useState();
 
   useEffect(() => {
@@ -20,6 +26,10 @@ const PersonalDataItemShow = () => {
     getOwnItem(id)
       .then((result) => !ignore && setItem(result))
       .catch((e) => !ignore && setError(refusalMessage(e)));
+    // Only names the group; without it the group's code is shown in plain words.
+    getCatalogue()
+      .then(({ items }) => !ignore && setCatalogue(items))
+      .catch(() => {});
     return () => {
       ignore = true;
     };
@@ -43,7 +53,7 @@ const PersonalDataItemShow = () => {
             </Box>
           )}
           <Typography variant="h6">{item.name}</Typography>
-          <Typography>Group: {item.groupCode}</Typography>
+          <Typography>Group: {groupName(catalogue, item.groupCode)}</Typography>
           <Box>
             {item.isSensitive ? (
               <Chip label="Sensitive" size="small" color="warning" />

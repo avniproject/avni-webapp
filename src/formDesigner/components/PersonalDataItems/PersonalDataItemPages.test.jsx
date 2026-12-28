@@ -54,6 +54,7 @@ const catalogue = {
         code: "RATION_CARD",
         label: "Ration card",
         group: "SOCIAL_AND_ECONOMIC",
+        groupLabel: "Money and social life",
         retired: false,
       },
       {
@@ -153,7 +154,7 @@ describe("Creating a personal data item", () => {
     assert.isUndefined(button("Save"));
   });
 
-  it("offers the catalogue's current groups, by code, and not retired ones", async () => {
+  it("offers the catalogue's current groups by name, and not retired ones", async () => {
     answer();
     await open(PersonalDataItemCreate);
     assert.deepEqual(groupChoices(), [
@@ -161,6 +162,11 @@ describe("Creating a personal data item", () => {
       "IDENTITY",
       "SOCIAL_AND_ECONOMIC",
     ]);
+    assert.include(
+      input("groupCode").querySelector('[value="SOCIAL_AND_ECONOMIC"]')
+        .textContent,
+      "Money and social life",
+    );
   });
 
   it("cannot be saved without a name and a group", async () => {
@@ -377,7 +383,7 @@ describe("Showing a personal data item", () => {
     answer();
     await open(PersonalDataItemShow, viewer, { id: "di1" });
     assert.include(text(), "Ration shop visits");
-    assert.include(text(), "SOCIAL_AND_ECONOMIC");
+    assert.include(text(), "Group: Money and social life");
     assert.include(text(), "Sensitive");
   });
 
