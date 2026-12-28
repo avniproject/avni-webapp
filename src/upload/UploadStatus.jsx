@@ -132,7 +132,7 @@ const UploadStatus = () => {
                 </StyledFileNameCell>
                 <StyledCompactCell align="right">
                   <FileDownloadButton
-                    url={`/import/inputFile?filePath=${jobStatus.s3Key}`}
+                    url={`/import/inputFile?jobUuid=${jobStatus.uuid}`}
                     filename={jobStatus.fileName}
                     disabled={includes(["STARTING"], jobStatus.status)}
                   />
