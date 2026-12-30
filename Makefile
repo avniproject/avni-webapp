@@ -57,7 +57,7 @@ ifndef password
 	@echo "Please provide password for the admin user"
 	exit 1
 endif
-	$(if $(password),$(eval token:=$(shell node scripts/token.js '$(server):$(port)' $(username) $(password))))
+	$(if $(password),$(eval token:=$(shell node scripts/token.js '$(server):$(port)' $(username) '$(password)')))
 
 # @ keeps make from printing the command: CircleCI logs are public and the command carries the token (avni-server#1108)
 upload = \
@@ -92,7 +92,9 @@ deploy_platform_translations_prerelease:
 deploy_platform_translations_rwb_staging:
 	make deploy_platform_translations poolId=$(RWB_STAGING_USER_POOL_ID) clientId=$(RWB_STAGING_APP_CLIENT_ID) server=https://staging.rwb.avniproject.org port=443 username=admin password=$(RWB_STAGING_ADMIN_PASSWORD)
 deploy_platform_translations_rwb_prod:
-	make deploy_platform_translations poolId=$(RWB_PROD_USER_POOL_ID) clientId=$(RWB_PROD_APP_CLIENT_ID) server=https://app.rwb.avniproject.org port=443 username=admin password=$(RWB_PROD_ADMIN_PASSWORD)
+	make deploy_platform_translations poolId=$(RWB_PROD_USER_POOL_ID) clientId=$(RWB_PROD_APP_CLIENT_ID) server=https://app.rwb.avniproject.org port=443 username=admin password="$$RWB_PROD_ADMIN_PASSWORD"
+
+deploy_platform_translations_rwb_production: deploy_platform_translations_rwb_prod
 
 deploy_static_local:
 	-rm -rf ../avni-server/static
