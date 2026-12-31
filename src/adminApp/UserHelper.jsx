@@ -2,10 +2,12 @@ import { isEmpty, isEqual } from "lodash";
 import {
   email,
   minLength,
+  NumberInput,
   regex,
   required,
   SaveButton,
-  Toolbar
+  SelectInput,
+  Toolbar,
 } from "react-admin";
 import { isValidPhoneNumber } from "libphonenumber-js";
 import { StyledTextInput } from "./Util/Styles";
@@ -21,14 +23,14 @@ export const UserTitle = ({ record, titlePrefix }) => {
   );
 };
 
-export const formatRoles = roles =>
+export const formatRoles = (roles) =>
   !isEmpty(roles) && // check required thanks to optimistic rendering shenanigans
   roles
-    .map(role =>
+    .map((role) =>
       role
         .split("_")
-        .map(word => word.replace(word[0], word[0].toUpperCase()))
-        .join(" ")
+        .map((word) => word.replace(word[0], word[0].toUpperCase()))
+        .join(" "),
     )
     .join(", ");
 
@@ -57,10 +59,52 @@ export const UserFilter = [
     source="phoneNumber"
     alwaysOn
     resettable={false}
-  />
+  />,
 ];
 
-export const CustomToolbar = props => (
+export const userStatusChoices = [
+  { id: "ACTIVE", name: "Active" },
+  { id: "DISABLED", name: "Disabled" },
+  { id: "DELETED", name: "Deleted" },
+];
+
+export const userDatabaseChoices = [
+  { id: "SQLITE", name: "SQLite" },
+  { id: "OLD", name: "old" },
+  { id: "NEVER_SYNCED", name: "Never synced" },
+];
+
+export const UserListFilter = [
+  ...UserFilter,
+  <SelectInput
+    label="Status"
+    source="status"
+    choices={userStatusChoices}
+    emptyText="All"
+    alwaysOn
+  />,
+  <SelectInput
+    label="Database"
+    source="database"
+    choices={userDatabaseChoices}
+    emptyText="All"
+    alwaysOn
+  />,
+  <NumberInput
+    label="Last sync within (days)"
+    source="lastSyncWithinDays"
+    min={0}
+    alwaysOn
+  />,
+  <NumberInput
+    label="Last sync older than (days)"
+    source="lastSyncOlderThanDays"
+    min={0}
+    alwaysOn
+  />,
+];
+
+export const CustomToolbar = (props) => (
   <Toolbar {...props}>
     <SaveButton />
   </Toolbar>
@@ -78,48 +122,48 @@ export const PasswordTextField = () => (
 export const isRequired = required("This field is required");
 export const doesNotHaveWhitespaces = regex(
   /^\S+$/,
-  "This field should not contain whitespaces"
+  "This field should not contain whitespaces",
 );
 export const doesNotStartOrEndWithWhitespaces = regex(
   /^\S$|^\S[\s\S]*\S$/,
-  "This field should not start or end with whitespaces"
+  "This field should not start or end with whitespaces",
 );
 
 export const validateUserName = [
   isRequired,
   doesNotHaveWhitespaces,
-  minLength(4, "Username too small, enter at least 4 characters.")
+  minLength(4, "Username too small, enter at least 4 characters."),
 ];
 
 export const validateEmail = [
   isRequired,
-  email("Please enter a valid email address")
+  email("Please enter a valid email address"),
 ];
 
 export const validateDisplayName = [
   isRequired,
-  doesNotStartOrEndWithWhitespaces
+  doesNotStartOrEndWithWhitespaces,
 ];
 
-const getValidatePhoneValidator = function(region) {
-  return value => {
+const getValidatePhoneValidator = function (region) {
+  return (value) => {
     const isValid = isValidPhoneNumber(value, region);
     return isValid ? undefined : "Invalid phone number";
   };
 };
 
-export const getPhoneValidator = function(region) {
+export const getPhoneValidator = function (region) {
   return [
     isRequired,
     doesNotStartOrEndWithWhitespaces,
-    getValidatePhoneValidator(region)
+    getValidatePhoneValidator(region),
   ];
 };
 
 export const validatePassword = [
   isRequired,
   doesNotStartOrEndWithWhitespaces,
-  minLength(8, "Password too small, enter at least 8 characters.")
+  minLength(8, "Password too small, enter at least 8 characters."),
 ];
 
 export const validatePasswords = ({ password, confirmPassword }) => {

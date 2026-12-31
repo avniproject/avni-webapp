@@ -16,6 +16,7 @@ import {
   ChipField,
   Create,
   Datagrid,
+  DateField,
   Edit,
   EditButton,
   FormDataConsumer,
@@ -51,6 +52,7 @@ import {
   getPhoneValidator,
   isRequired,
   UserFilter,
+  UserListFilter,
   UserTitle,
   validateDisplayName,
   validateEmail,
@@ -133,6 +135,71 @@ export const UserEdit = ({ organisation, ...props }) => (
   </Edit>
 );
 
+export const getUserStatus = (user) => {
+  if (user.status) return user.status;
+  if (user.voided === true) return "Deleted";
+  return user.disabledInCognito === true ? "Disabled" : "Active";
+};
+
+export const getUserGroupNames = (user) =>
+  _.isArrayLike(user.userGroups)
+    ? user.userGroups
+        .filter((ug) => ug && !ug.voided && ug.groupName)
+        .map((ug) => ug.groupName)
+    : [];
+
+const escapeCsvValue = (value) => {
+  const stringValue =
+    value === null || value === undefined ? "" : String(value);
+  if (/[",\n\r]/.test(stringValue)) {
+    return `"${stringValue.replace(/"/g, '""')}"`;
+  }
+  return stringValue;
+};
+
+export const formatUsersCsv = (records) => {
+  const headers = [
+    "Login ID",
+    "Name of the Person",
+    "Catchment",
+    "Email Address",
+    "Phone Number",
+    "User Groups",
+    "Status",
+    "Last sync",
+    "App version",
+    "Database",
+  ];
+  const rows = records.map((user) => [
+    user.username,
+    user.name,
+    user.catchmentName,
+    user.email,
+    user.phoneNumber,
+    getUserGroupNames(user).join(", "),
+    getUserStatus(user),
+    user.lastSyncTime,
+    user.appVersion,
+    user.database,
+  ]);
+  return [headers, ...rows]
+    .map((row) => row.map(escapeCsvValue).join(","))
+    .join("\n");
+};
+
+export const exportUsers = (records) => {
+  const csv = formatUsersCsv(records);
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.setAttribute("download", "users.csv");
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+};
+
 export const UserList = ({ ...props }) => {
   const { organisation } = useContext(OrgManagerContext);
   return (
@@ -141,7 +208,9 @@ export const UserList = ({ ...props }) => {
         {...props}
         hasCreate={false}
         filter={{ organisationId: organisation.id }}
-        filters={UserFilter}
+        filterDefaultValues={{ status: "ACTIVE" }}
+        filters={UserListFilter}
+        exporter={exportUsers}
         title={`${organisation.name} Users`}
         sort={{ field: "id", order: "DESC" }}
         pagination={<PrettyPagination />}
@@ -152,6 +221,7 @@ export const UserList = ({ ...props }) => {
           <ReferenceField
             label="Catchment"
             source="catchmentId"
+            sortBy="catchment"
             reference="catchment"
             link="show"
             emptyText=""
@@ -162,29 +232,42 @@ export const UserList = ({ ...props }) => {
           <TextField source="phoneNumber" label="Phone Number" />
           <FunctionField
             label="User Groups"
+            sortBy="userGroups"
             render={(record) => (
               <div style={{ maxWidth: "40em" }}>
-                {_.isArrayLike(record.userGroups) &&
-                  record.userGroups
-                    .filter((ug) => ug && !ug.voided)
-                    .map((userGroup) => (
-                      <Chip
-                        style={{ margin: "0.2em" }}
-                        label={userGroup.groupName}
-                        key={userGroup.groupName}
-                      />
-                    ))}
+                {getUserGroupNames(record).map((groupName) => (
+                  <Chip
+                    style={{ margin: "0.2em" }}
+                    label={groupName}
+                    key={groupName}
+                  />
+                ))}
               </div>
             )}
           />
           <FunctionField
             label="Status"
+            sortBy="status"
+            render={getUserStatus}
+          />
+          <DateField
+            label="Last sync"
+            source="lastSyncTime"
+            sortBy="lastSyncTime"
+            showTime
+            emptyText="Never"
+          />
+          <TextField
+            label="App version"
+            source="appVersion"
+            sortBy="appVersion"
+            emptyText=""
+          />
+          <FunctionField
+            label="Database"
+            sortBy="database"
             render={(user) =>
-              user.voided === true
-                ? "Deleted"
-                : user.disabledInCognito === true
-                  ? "Disabled"
-                  : "Active"
+              user.database || (user.lastSyncTime ? "old" : "Never synced")
             }
           />
         </Datagrid>
