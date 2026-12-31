@@ -56,6 +56,18 @@ describe("UserList migration helpers and export", () => {
         appVersion: null,
         database: null,
       },
+      {
+        username: "asha3@jss",
+        name: "Sita Devi",
+        catchmentName: null,
+        email: "asha3@jss.org",
+        phoneNumber: "9876543212",
+        userGroups: [],
+        status: "Active",
+        lastSyncTime: "2026-12-10T08:00:00.000Z",
+        appVersion: "10.9.0",
+        database: null,
+      },
     ]);
 
     const lines = csv.split("\n");
@@ -65,7 +77,8 @@ describe("UserList migration helpers and export", () => {
     expect(lines[1]).toBe(
       'asha1@jss,Asha Devi,Block A,asha1@jss.org,9876543210,"Field Workers, Maternal Health",Active,2026-12-20T10:15:00.000Z,11.4.0,SQLite',
     );
-    expect(lines[2]).toBe('asha2@jss,"Meena, Bai",,asha2@jss.org,9876543211,,Disabled,,,');
+    expect(lines[2]).toBe('asha2@jss,"Meena, Bai",,asha2@jss.org,9876543211,,Disabled,,,Never synced');
+    expect(lines[3]).toBe("asha3@jss,Sita Devi,,asha3@jss.org,9876543212,,Active,2026-12-10T08:00:00.000Z,10.9.0,old");
   });
 
   it("keeps UserFilter unchanged while adding status and migration filters to UserListFilter", () => {

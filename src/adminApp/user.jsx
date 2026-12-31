@@ -157,6 +157,9 @@ const escapeCsvValue = (value) => {
   return stringValue;
 };
 
+export const getUserDatabase = (user) =>
+  user.database || (user.lastSyncTime ? "old" : "Never synced");
+
 export const formatUsersCsv = (records) => {
   const headers = [
     "Login ID",
@@ -180,7 +183,7 @@ export const formatUsersCsv = (records) => {
     getUserStatus(user),
     user.lastSyncTime,
     user.appVersion,
-    user.database,
+    getUserDatabase(user),
   ]);
   return [headers, ...rows]
     .map((row) => row.map(escapeCsvValue).join(","))
@@ -266,9 +269,7 @@ export const UserList = ({ ...props }) => {
           <FunctionField
             label="Database"
             sortBy="database"
-            render={(user) =>
-              user.database || (user.lastSyncTime ? "old" : "Never synced")
-            }
+            render={getUserDatabase}
           />
         </Datagrid>
       </List>
